@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { jobs } from '../data/jobs.js';
-import { defaults, matchJob, notificationCandidates } from '../lib/matching.js';
+import { defaults, matchesCatalogFilters, matchJob, notificationCandidates, remoteFit, remoteOf } from '../lib/matching.js';
 import { initialState, sanitizeState } from '../lib/state.js';
 import { normalizeJob } from '../lib/normalize-job.js';
 
@@ -103,4 +103,53 @@ test('직무를 확정 못 한 IT 후보는 IT 관심자에게 확인 필요로 
   assert.equal(matchJob(elsewhere, base).candidate, true);
   assert.deepEqual(notificationCandidates([estimated, elsewhere], base).map(job => job.id), ['jobkorea:3', 'jobkorea:4']);
   assert.equal(matchJob(elsewhere, { ...base, families: ['medical'] }).status, 'exclude');
+});
+
+const withLocation = raw => normalizeJob({ ...jobs[0], raw: { ...jobs[0].raw, location: raw } }, '2026-11-29');
+test('근무 형태 필터: 재택 가능은 전면+병행, 전면 재택은 전면만, 기본은 전체', () => {
+  const full = withLocation('재택근무'), partial = withLocation('서울 강남구 (재택 병행)'), office = withLocation('서울 강남구');
+  const base = { ...defaults, region: 'all' };
+  for (const job of [full, partial, office]) assert.equal(matchJob(job, base).status, 'match');
+  const possible = { ...base, remote: 'possible' }, onlyFull = { ...base, remote: 'full' };
+  assert.deepEqual([full, partial, office].map(job => matchJob(job, possible).status), ['match', 'match', 'exclude']);
+  assert.deepEqual([full, partial, office].map(job => matchJob(job, onlyFull).status), ['match', 'exclude', 'exclude']);
+  assert.equal(matchJob(office, possible).reason, '재택 아님');
+  assert.match(matchJob(full, onlyFull).reason, /전면 재택/);
+  assert.match(matchJob(partial, possible).reason, /재택 가능/);
+  assert.deepEqual([full, partial, office].map(job => matchesCatalogFilters(job, onlyFull)), [true, false, false]);
+  assert.deepEqual([full, partial, office].map(job => matchesCatalogFilters(job, base)), [true, true, true]);
+});
+test('근무 형태 필터: 근무지를 모르거나 숨은 근무지가 있으면 버리지 않고 확인 필요', () => {
+  const filters = { ...defaults, region: 'all', remote: 'possible' };
+  for (const raw of ['', '외 2곳 서울 강남구']) {
+    const job = withLocation(raw);
+    assert.equal(remoteFit(job, filters), 'unknown', raw);
+    assert.deepEqual(matchJob(job, filters), { status: 'review', reason: '재택 여부 확인 필요' });
+    assert.equal(matchesCatalogFilters(job, filters), true);
+  }
+  assert.equal(remoteFit({ title: 'x' }, filters), 'unknown');
+  assert.equal(notificationCandidates([withLocation('')], filters).length, 0);
+  assert.equal(notificationCandidates([withLocation('재택근무')], filters).length, 1);
+});
+test('근무 형태는 알림 설정에도 저장되고 잘못된 값은 기본값', () => {
+  const state = initialState(); state.filters.remote = 'full'; state.notifications.remote = 'possible';
+  assert.deepEqual(sanitizeState(JSON.parse(JSON.stringify(state))), state);
+  const bad = sanitizeState({ version: 1, filters: { remote: 'x' }, notifications: { remote: 3 } });
+  assert.equal(bad.filters.remote, 'any'); assert.equal(bad.notifications.remote, 'any');
+  assert.equal(initialState().filters.remote, 'any');
+});
+
+test('근무지 칸에 없으면 제목·꼬리표의 재택 표기를 본다(원격운영 같은 다른 뜻은 빼고, 가능·병행·or는 병행)', () => {
+  const job = (title, tags = []) => normalizeJob({ ...jobs[0], id: 'saramin:1', title, tags, skills: tags, raw: { ...jobs[0].raw, location: '서울 강남구' } }, '2026-09-29');
+  assert.equal(remoteOf(job('[재택근무] 튜터 모집')), 'full');
+  assert.equal(remoteOf(job('브랜드 디자이너(사무실출근or재택)')), 'partial');
+  assert.equal(remoteOf(job('웹툰 광고 디자이너(재택 가능)')), 'partial');
+  assert.equal(remoteOf(job('재택사무직', ['재택 근무'])), 'full');
+  assert.equal(remoteOf(job('정보보안 솔루션 원격운영 엔지니어')), 'none');
+  assert.equal(remoteOf(job('백엔드 개발자')), 'none');
+  const filters = { ...defaults, family: 'all', region: 'all', career: 'any' };
+  assert.equal(remoteFit(job('[재택] 기획'), { ...filters, remote: 'full' }), 'yes');
+  assert.equal(remoteFit(job('디자이너(재택 가능)'), { ...filters, remote: 'full' }), 'no');
+  assert.equal(remoteFit(job('디자이너(재택 가능)'), { ...filters, remote: 'possible' }), 'yes');
+  assert.equal(remoteFit(job('백엔드 개발자'), { ...filters, remote: 'possible' }), 'no');
 });
