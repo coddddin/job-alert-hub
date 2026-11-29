@@ -1,5 +1,5 @@
 {
-  "version": "keyword-rules/2",
+  "version": "keyword-rules/3",
   "note": "잡코리아 규칙 분류 사전. 영문 키워드는 앞뒤가 영문자가 아닐 때만, 공백은 있어도 없어도 맞는다. 고치면 holdout으로 다시 잰다.",
   "nonHiring": [
     "교육생", "수강생", "훈련생", "부트캠프", "사업점 모집", "사업점(지사) 모집",
@@ -35,5 +35,6 @@
   ],
   "managerTitle": ["PM", "PL", "PO", "PMO", "프로젝트 매니저", "프로젝트 팀장"],
   "listedNonDev": ["기획", "경영지원", "사무", "모델러"],
+  "hardwareTitle": ["하드웨어", "Hardware", "H/W", "HW", "회로", "PCB", "전기/전자", "전기·전자", "전기전자"],
   "negativeUnless": { "디자이너": ["UI 개발", "UI개발", "프론트엔드"] }
 }

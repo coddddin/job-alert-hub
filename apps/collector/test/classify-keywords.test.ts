@@ -8,7 +8,7 @@ const pick = (title: string, s?: JobSignals) => {
 };
 
 // 실제 잡코리아 표본에서 본 경계 사례를 합성 값으로 옮긴 것. 판정 순서(설계 4절)를 고정한다.
-describe('keyword rules (keyword-rules/2)', () => {
+describe('keyword rules (keyword-rules/3)', () => {
   it('needs extractor signals; a title alone is never enough', () => {
     expect(pick('백엔드 개발자')).toMatchObject({ method: 'none', role: '' });
     expect(pick('백엔드 개발자', signals([]))).toMatchObject({ method: 'none', role: '' });
@@ -57,10 +57,23 @@ describe('keyword rules (keyword-rules/2)', () => {
     expect(pick('IT기술팀 개발자', signals(['IT기술팀 개발자']))).toMatchObject({ kind: 'development', role: '전산·IT' });
     expect(pick('PHP웹개발자 채용', signals(['PHP웹개발자', '펌웨어'], ['PHP']))).toMatchObject({ role: '전산·IT' });
   });
+  it('does not call a posting IT when its title also asks for hardware or circuit design (mixed)', () => {
+    expect(pick('회로설계 및 Firmware 개발', signals(['Firmware개발', '응용프로그램'], ['C#', 'C++']))).toMatchObject({ method: 'none' });
+    expect(pick('ESP32 계열 하드웨어 시스템 설계 및 펌웨어 개발자 모집', signals(['임베디드 펌웨어 개발', '펌웨어']))).toMatchObject({ method: 'none' });
+    expect(pick('전기/전자 임베디드 설계 엔지니어 채용', signals(['임베디드'], ['MCU', 'C++']))).toMatchObject({ method: 'none' });
+    // 하드웨어 언급이 없는 펌웨어·임베디드 SW 공고는 그대로 IT다.
+    expect(pick('임베디드 펌웨어 개발자 채용', signals(['임베디드 펌웨어 개발', '펌웨어'], ['MCU', 'RTOS']))).toMatchObject({ kind: 'development', role: '임베디드' });
+  });
+  it('counts spacing variants of one keyword once ("회로설계" / "회로 설계")', () => {
+    // 예전에는 음성 2개(회로설계·회로 설계)로 세어 펌웨어 공고가 비개발로 판정됐다. 이제 1:1 동률이라 미분류.
+    const r = classifyKeywords('인버터 펌웨어 경력', signals(['회로설계', '기계조립', '펌웨어']));
+    expect(r.classification.method).toBe('none');
+    expect(r.classification.evidence.filter(e => e.includes('회로'))).toHaveLength(1);
+  });
   it('matches English keywords on word boundaries and records evidence', () => {
     expect(pick('JavaScript 퍼블리싱', signals(['홈페이지'])).kind).toBe('other');
     const r = classifyKeywords('백엔드 개발자', signals(['서버 개발'], ['Spring']));
-    expect(r.classification).toMatchObject({ method: 'rule', version: 'keyword-rules/2' });
+    expect(r.classification).toMatchObject({ method: 'rule', version: 'keyword-rules/3' });
     expect(r.classification.evidence).toEqual(expect.arrayContaining(['title:백엔드', 'skill:Spring']));
   });
 });
