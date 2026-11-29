@@ -40,7 +40,7 @@ describe('saramin boundary', () => {
       url: item.url, applyUrl: item.url,
       raw: { location: '서울 강남구', experience: '신입·경력', deadline: '2026-11-17 17:00 마감' },
       kind: 'development', role: '백엔드', families: ['it'],
-      classification: { method: 'source-tag', version: 'saramin-tags/3', evidence: ['tag:백엔드/서버개발', 'tag:Java'] },
+      classification: { method: 'source-tag', version: 'saramin-tags/4', evidence: ['tag:백엔드/서버개발', 'tag:Java'] },
       employment: '정규직', tags: ['백엔드/서버개발', 'Java'], description: '',
       details: { headcount: null, education: ['대졸↑'], minimumEducation: null, requirements: [], preferences: null },
     });
@@ -66,7 +66,7 @@ describe('saramin boundary', () => {
   });
 });
 
-describe('saramin-tags/3', () => {
+describe('saramin-tags/4', () => {
   const role = (tags: string[]) => {
     const { kind, role: r, families, classification } = classifySaraminTags(tags);
     return [kind, r, classification.method, families.join('+')];
@@ -100,11 +100,11 @@ describe('saramin-tags/3', () => {
   });
   it('records the deciding tags as evidence', () => {
     expect(classifySaraminTags(['Java', '게임개발']).classification.evidence).toEqual(['tag:게임개발', 'tag:Java']);
-    expect(classifySaraminTags(['웹디자인', 'HTML']).classification).toEqual({ method: 'none', version: 'saramin-tags/3', evidence: ['tag:HTML', 'tag:웹디자인'] });
+    expect(classifySaraminTags(['웹디자인', 'HTML']).classification).toEqual({ method: 'none', version: 'saramin-tags/4', evidence: ['tag:HTML', 'tag:웹디자인'] });
   });
   it('lets a title veto only downgrade to unclassified, never assign a role', () => {
     expect(classifySaraminTags(['프론트엔드'], '[재택] 프론트엔드 교육과정 학습튜터 채용')).toEqual({
-      kind: 'other', role: '', families: [], classification: { method: 'none', version: 'saramin-tags/3', evidence: ['title:튜터', 'tag:프론트엔드'] },
+      kind: 'other', role: '', families: [], classification: { method: 'none', version: 'saramin-tags/4', evidence: ['title:튜터', 'tag:프론트엔드'] },
     });
     expect(classifySaraminTags(['생산직'], '강사 채용').role).toBe('생산·품질·제조');
     expect(classifySaraminTags(['프론트엔드'], '프론트엔드 개발자').role).toBe('프론트엔드');

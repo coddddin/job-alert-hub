@@ -48,7 +48,7 @@ describe('public job boundary', () => {
   it('classifies /2 rows by rule from signals; without signals only the model estimates', async () => {
     const v2 = { ...item, extractorVersion: 'jobkorea-detail/2', signals: { skills: ['Spring'], duties: null, jobNames: ['서버 개발'] } };
     const result = await publicJobs(batch([v2, { ...item, externalId: '10000002', url: `${item.url.slice(0, -1)}2`, extractorVersion: 'jobkorea-detail/2' }])).collect(noFetch);
-    expect(result.jobs[0]).toMatchObject({ kind: 'development', role: '백엔드', classification: { method: 'rule', version: 'keyword-rules/1' } });
+    expect(result.jobs[0]).toMatchObject({ kind: 'development', role: '백엔드', classification: { method: 'rule', version: 'keyword-rules/2' } });
     // 사이트 키워드가 없으면 규칙은 정하지 못하고, 제목만으로 모델이 추정한다(확정 아님).
     expect(result.jobs[1]).toMatchObject({ kind: 'other', role: '', families: ['it'], classification: { method: 'model', version: 'family-model/1' } });
   });
@@ -112,6 +112,23 @@ describe('classifyJobKorea (keyword rule + site job names)', () => {
     expect(byNames).toMatchObject({ kind: 'development', families: ['it'], classification: { method: 'source-tag' } });
     expect(byNames.classification.evidence.every(e => !e.startsWith('tag:'))).toBe(true);
     expect(classifyJobKorea('2026 공채 신입사원 채용', s(['앱 개발자', '안드로이드'])).classification.method).not.toBe('source-tag');
+  });
+  it('puts the family the title names first, ignoring the company name, and never adds or drops families', async () => {
+    const { classifyJobKorea } = await import('../src/providers/public-jobs.js');
+    // 키워드는 물류가 많지만 제목은 사무직(인사·행정·급여)이다.
+    const office = classifyJobKorea('현장사무직(인사/행정/급여 담당자) 채용', s(['필드어드민 리더', '물류', '물류관리', '물류센터', '배송', '문서관리', '문서작성']));
+    expect(office.families[0]).toBe('office');
+    expect(office.families).toContain('logistics');
+    // 회사 이름의 "건설"은 직무가 아니다: 회사 이름을 알면 키워드 순위(사무 3 > 건설 1)를 그대로 둔다.
+    const names = s(['문서관리', '문서작성', '서무', '건축']);
+    expect(classifyJobKorea('한빛건설 직원 채용', names).families[0]).toBe('construction');
+    expect(classifyJobKorea('한빛건설 직원 채용', names, '한빛건설㈜').families).toEqual(['office', 'construction']);
+    // "콘텐츠 마케터": 마케터(마케팅)가 콘텐츠(미디어)보다 많이 나온다.
+    expect(classifyJobKorea('콘텐츠 마케터, CRM 마케터 채용', s(['콘텐츠마케터', 'CRM마케터', '카페·블로그관리', '키워드광고'])).families[0]).toBe('marketing');
+  });
+  it('treats 국비지원 courses as non-hiring', async () => {
+    const { classifyJobKorea } = await import('../src/providers/public-jobs.js');
+    expect(classifyJobKorea('[국비지원법률사무원취업] 초보가능 전공 무관', s(['법률사무원', '법무사무원'])).classification.nonHiring).toBe(true);
   });
   it('estimates families with the model only when rules and site names cannot decide', async () => {
     const { classifyJobKorea } = await import('../src/providers/public-jobs.js');
