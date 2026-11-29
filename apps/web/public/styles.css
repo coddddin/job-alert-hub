@@ -78,9 +78,17 @@ h1 { font-family: var(--serif); font-weight: 900; font-size: 40px; letter-spacin
 .text-button { font-size: 12px; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Sort: 넓은 화면은 표 머리글을 누르고, 좁은 화면(머리글이 숨겨짐)은 버튼 줄을 쓴다. */
-.th-sort { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
-.th-sort:hover, .th-sort[aria-pressed="true"] { color: var(--ink); }
+.jobs thead th { padding-bottom: 0; font-size: 12px; letter-spacing: .02em; }
+.jobs th[aria-sort="ascending"], .jobs th[aria-sort="descending"] { background: var(--amber-bg); }
+.th-sort { display: flex; align-items: center; gap: 6px; width: 100%; font: inherit; font-weight: 700; letter-spacing: inherit; color: var(--mute); background: none; border: 0; border-bottom: 3px solid transparent; padding: 6px 0 9px; cursor: pointer; text-align: left; }
+.th-sort:hover { color: var(--ink); border-bottom-color: var(--line); }
+.th-sort[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 .th-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* 정렬 방향: 항목 이름 앞(왼쪽)에 ▲ 오름차순 / ▼ 내림차순 */
+[data-sort][data-dir]::before { font-size: .85em; color: var(--accent); }
+[data-sort][data-dir="asc"]::before { content: "▲"; }
+[data-sort][data-dir="desc"]::before { content: "▼"; }
+.sort-bar button[data-dir]::before { margin-right: 4px; }
 .sort-bar { display: none; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .sort-label { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--mute); margin-right: 4px; }
 .sort-bar button { font-size: 13px; padding: 6px 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); background: var(--card); }

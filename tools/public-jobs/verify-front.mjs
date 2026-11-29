@@ -120,7 +120,7 @@ try {
   await page.click('th [data-sort="title"]');
   assert.deepEqual(await titles(), byTitle);
   assert.equal(await titleHeader.getAttribute('aria-sort'), 'ascending');
-  assert.ok((await page.textContent('th [data-sort="title"]')).includes('▲'));
+  assert.equal(await page.locator('th [data-sort="title"]').getAttribute('data-dir'), 'asc'); // ▲는 CSS가 글자 앞에 그린다
   await page.click('th [data-sort="title"]');
   assert.deepEqual(await titles(), ordered(-1));
   assert.equal(await titleHeader.getAttribute('aria-sort'), 'descending');
@@ -130,7 +130,7 @@ try {
   // 좁은 화면은 머리글이 숨겨지므로 같은 항목의 버튼 줄로 정렬하고, 가로 스크롤이 생기지 않는다.
   await page.setViewportSize({ width: 375, height: 800 });
   assert.equal(await page.locator('#sort-bar').isVisible(), true);
-  assert.ok((await page.textContent('#sort-bar [data-sort="title"]')).includes('▼'));
+  assert.equal(await page.locator('#sort-bar [data-sort="title"]').getAttribute('data-dir'), 'desc');
   await page.click('#sort-bar [data-sort="deadline"]');
   assert.equal(await page.locator('#sort-bar [data-sort="deadline"]').getAttribute('aria-pressed'), 'true');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

@@ -198,7 +198,9 @@ function renderSortBar() {
     const active = button.dataset.sort === key;
     const label = button.dataset.label;
     button.setAttribute('aria-pressed', String(active));
-    button.textContent = label + (active ? (dir === 'asc' ? ' ▲' : ' ▼') : '');
+    // 방향 화살표는 CSS가 글자 앞(왼쪽 구분선 쪽)에 그린다. 글자는 항목 이름 그대로.
+    button.textContent = label;
+    if (active) button.dataset.dir = dir; else delete button.dataset.dir;
     button.setAttribute('aria-label', `${label}순 정렬${active ? `, 현재 ${order}` : ''}`);
     button.closest('th')?.setAttribute('aria-sort', active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none');
   }
