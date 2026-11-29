@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { charWbNgrams, estimateFamilies, FAMILY_MODEL_VERSION, type FamilyModel } from '../src/classify/model.js';
+import { charWbNgrams, estimateFamilies, FAMILY_MODEL_VERSION, withEstimate, type FamilyModel } from '../src/classify/model.js';
+import { UNCLASSIFIED } from '../src/classify/index.js';
 
 describe('family model', () => {
   it('builds the same char_wb n-grams as scikit-learn', () => {
@@ -23,5 +24,14 @@ describe('family model', () => {
     expect(FAMILY_MODEL_VERSION).toBe('family-model/1');
     expect(estimateFamilies('간호사 모집', ['간호사'])?.families[0]).toBe('medical');
     expect(estimateFamilies('백엔드 개발자', ['Java', 'Spring'])?.families[0]).toBe('it');
+  });
+  it('makes a teacher title education first and keeps IT only as a candidate', () => {
+    const tutor = withEstimate(UNCLASSIFIED, '[재택근무] 대규모 튜터 모집 (풀스택 / 정보보안)', ['정보보안', '백엔드/서버개발', '풀스택']);
+    expect(tutor.families[0]).toBe('education');
+    expect(tutor.families).not.toContain('it');
+    expect(tutor.classification).toMatchObject({ method: 'model', candidates: ['it'] });
+    const developer = withEstimate(UNCLASSIFIED, '백엔드 개발자', ['Java', 'Spring']);
+    expect(developer.families[0]).toBe('it');
+    expect(developer.classification.candidates).toBeUndefined();
   });
 });
