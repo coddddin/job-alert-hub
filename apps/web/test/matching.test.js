@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { jobs } from '../data/jobs.js';
-import { defaults, matchesCatalogFilters, matchJob, notificationCandidates, remoteFit } from '../lib/matching.js';
+import { defaults, matchesCatalogFilters, matchJob, notificationCandidates, remoteFit, remoteOf } from '../lib/matching.js';
 import { initialState, sanitizeState } from '../lib/state.js';
 import { normalizeJob } from '../lib/normalize-job.js';
 
@@ -137,4 +137,19 @@ test('근무 형태는 알림 설정에도 저장되고 잘못된 값은 기본�
   const bad = sanitizeState({ version: 1, filters: { remote: 'x' }, notifications: { remote: 3 } });
   assert.equal(bad.filters.remote, 'any'); assert.equal(bad.notifications.remote, 'any');
   assert.equal(initialState().filters.remote, 'any');
+});
+
+test('근무지 칸에 없으면 제목·꼬리표의 재택 표기를 본다(원격운영 같은 다른 뜻은 빼고, 가능·병행·or는 병행)', () => {
+  const job = (title, tags = []) => normalizeJob({ ...jobs[0], id: 'saramin:1', title, tags, skills: tags, raw: { ...jobs[0].raw, location: '서울 강남구' } }, '2026-09-29');
+  assert.equal(remoteOf(job('[재택근무] 튜터 모집')), 'full');
+  assert.equal(remoteOf(job('브랜드 디자이너(사무실출근or재택)')), 'partial');
+  assert.equal(remoteOf(job('웹툰 광고 디자이너(재택 가능)')), 'partial');
+  assert.equal(remoteOf(job('재택사무직', ['재택 근무'])), 'full');
+  assert.equal(remoteOf(job('정보보안 솔루션 원격운영 엔지니어')), 'none');
+  assert.equal(remoteOf(job('백엔드 개발자')), 'none');
+  const filters = { ...defaults, family: 'all', region: 'all', career: 'any' };
+  assert.equal(remoteFit(job('[재택] 기획'), { ...filters, remote: 'full' }), 'yes');
+  assert.equal(remoteFit(job('디자이너(재택 가능)'), { ...filters, remote: 'full' }), 'no');
+  assert.equal(remoteFit(job('디자이너(재택 가능)'), { ...filters, remote: 'possible' }), 'yes');
+  assert.equal(remoteFit(job('백엔드 개발자'), { ...filters, remote: 'possible' }), 'no');
 });

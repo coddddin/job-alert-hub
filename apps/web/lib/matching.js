@@ -45,11 +45,29 @@ export function familyFit(job, filters) {
  * 선택한 근무 형태에 드는지: 'yes' | 'no' | 'unknown'.
  * 근무지를 하나도 읽지 못했거나 "외 N곳"처럼 숨은 근무지가 있으면 재택 여부를 알 수 없다('unknown').
  */
+/** 제목·꼬리표의 재택 표기. "원격운영"처럼 근무 방식이 아닌 "원격"은 뺀다. */
+const REMOTE_TEXT = /재택|리모트|원격\s*근무|remote/i;
+const HYBRID_TEXT = /가능|병행|혼합|하이브리드|hybrid|\bor\b|또는|선택/i;
+
+/**
+ * 공고의 재택 여부: 'full' | 'partial' | 'none'.
+ * 근무지 칸에서 읽은 값을 먼저 쓰고, 없으면 제목·꼬리표를 본다(실데이터 근무지 칸에는 재택 표기가 거의 없고 제목에 있다).
+ * 제목에 재택이 있으면서 "가능·병행·or" 같은 말이 함께 있으면 병행, 아니면 전면 재택으로 본다.
+ */
+export function remoteOf(job) {
+  const location = job.location ?? job.parsed?.location;
+  if (location?.remote === 'full' || location?.remote === 'partial') return location.remote;
+  const text = [job.title, ...(job.skills ?? []), ...(job.tags ?? [])].join(' ');
+  const match = REMOTE_TEXT.exec(text);
+  if (!match) return 'none';
+  return HYBRID_TEXT.test(text) ? 'partial' : 'full';
+}
+
 export function remoteFit(job, filters) {
   const wanted = filters.remote ?? defaults.remote;
   if (wanted === 'any') return 'yes';
   const location = job.location ?? job.parsed?.location;
-  const remote = location?.remote;
+  const remote = remoteOf(job);
   if (remote === 'full' || (remote === 'partial' && wanted === 'possible')) return 'yes';
   if (!location || location.places.length === 0 || location.others !== 0) return 'unknown';
   return 'no';
