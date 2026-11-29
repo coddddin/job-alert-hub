@@ -119,13 +119,13 @@ test('근무 형태 필터: 재택 가능은 전면+병행, 전면 재택은 전
   assert.deepEqual([full, partial, office].map(job => matchesCatalogFilters(job, onlyFull)), [true, false, false]);
   assert.deepEqual([full, partial, office].map(job => matchesCatalogFilters(job, base)), [true, true, true]);
 });
-test('근무 형태 필터: 근무지를 모르거나 숨은 근무지가 있으면 버리지 않고 확인 필요', () => {
+test('근무 형태 필터: 근무지를 모르거나 숨은 근무지가 있으면 맞춤에서는 확인 필요, 전체 탭에서는 재택이 확인된 공고만', () => {
   const filters = { ...defaults, region: 'all', remote: 'possible' };
   for (const raw of ['', '외 2곳 서울 강남구']) {
     const job = withLocation(raw);
     assert.equal(remoteFit(job, filters), 'unknown', raw);
     assert.deepEqual(matchJob(job, filters), { status: 'review', reason: '재택 여부 확인 필요' });
-    assert.equal(matchesCatalogFilters(job, filters), true);
+    assert.equal(matchesCatalogFilters(job, filters), false);
   }
   assert.equal(remoteFit({ title: 'x' }, filters), 'unknown');
   assert.equal(notificationCandidates([withLocation('')], filters).length, 0);
