@@ -4,7 +4,7 @@ import { defaultSort, sanitizeSort } from './sort.js';
 export const storageKey = 'job-alert-hub:prototype:v1';
 export function initialState() {
   // profile: 첫 방문 질문의 답. null이면 아직 묻지 않았다. skipped면 건너뛰었다.
-  return { version: 1, profile: null, filters: { ...defaults }, notifications: { ...defaults, includeUnspecified: false, frequency: 'hourly', email: true, kakao: true }, bookmarks: [], applications: {}, sort: { ...defaultSort }, lastVisit: null };
+  return { version: 1, profile: null, filters: { ...defaults }, notifications: { ...defaults, includeUnspecified: false, frequency: 'hourly', email: true, kakao: true }, bookmarks: [], applications: {}, sort: { ...defaultSort }, lastVisit: null, lastActive: null };
 }
 /** 샘플(`sample-1`)과 수집 공고(`alio:306649`) ID. */
 const JOB_ID = /^(?:sample-\d+|[a-z]+:\d+)$/;
@@ -29,6 +29,7 @@ export function sanitizeState(value) {
   }
   clean.sort = sanitizeSort(value.sort);
   clean.lastVisit = sanitizeVisit(value.lastVisit);
+  clean.lastActive = sanitizeVisit(value.lastActive);
   const p = value.profile;
   if (p && typeof p === 'object') {
     const families = Array.isArray(p.families) ? [...new Set(p.families.filter(id => FAMILY_IDS.includes(id)))] : [];

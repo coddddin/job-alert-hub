@@ -5,7 +5,7 @@ import { initialState, sanitizeState, storageKey } from './lib/state.js';
 import { calendarUrl, EDUCATION, PERIODS } from './lib/calendar.js';
 import { experienceRank, nextSort, sortJobs, STATUS_RANK } from './lib/sort.js';
 import { siteLinks } from './lib/site-links.js';
-import { countNew, isNewJob } from './lib/new-jobs.js';
+import { countNew, isNewJob, nextVisit } from './lib/new-jobs.js';
 
 const data = await loadJobs({ search: location.search });
 const { jobs, today } = data;
@@ -33,8 +33,9 @@ try {
   state = sanitizeState(saved);
   if (catalog && !saved?.filters) state.filters.region = 'all';
 } catch { storageAvailable = false; }
-// 지난 방문 시각은 페이지를 연 시점 값으로 고정한다(보는 도중 NEW가 사라지지 않게). 이번 방문 시각은 다음 방문용으로 저장한다.
-const lastVisit = state.lastVisit;
+// NEW 기준(지난 방문 시각)은 페이지를 연 시점에 정하고 보는 동안 고정한다. 30분 안에 다시 열면(새로고침) 같은 방문이라 기준을 유지한다.
+const visit = nextVisit(state);
+const lastVisit = visit.lastVisit;
 let onlyNew = false;
 const hasProfile = () => Boolean(state.profile && !state.profile.skipped);
 let view = 'feed';
@@ -454,7 +455,7 @@ $('#onboarding-skip').addEventListener('click', () => onboarding.close());
 onboarding.addEventListener('close', () => { if (!state.profile) applyProfile({ skipped: true }); });
 $('#open-onboarding').addEventListener('click', openOnboarding);
 render();
-state.lastVisit = new Date().toISOString();
+Object.assign(state, visit);
 if (storageAvailable) persist();
 if (storageAvailable && !state.profile) openOnboarding();
 if (!storageAvailable) toast('저장된 설정을 읽을 수 없어 기본값으로 시작합니다.');
