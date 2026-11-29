@@ -5,6 +5,7 @@ import { initialState, sanitizeState, storageKey } from './lib/state.js';
 import { calendarUrl, EDUCATION, PERIODS } from './lib/calendar.js';
 import { experienceRank, nextSort, sortJobs, STATUS_RANK } from './lib/sort.js';
 import { siteLinks } from './lib/site-links.js';
+import { companyLinks } from './lib/company-links.js';
 
 const data = await loadJobs({ search: location.search });
 const { jobs, today } = data;
@@ -335,8 +336,15 @@ function facts(job) {
     d ? factRow('채용 인원', d.headcount ? `${d.headcount}명` : '') : '',
     factRow('고용 형태', job.employment),
     d ? factRow('우대', d.preferences) : factRow('모집', job.description),
+    companyRow(job),
   ];
   return `<dl class="facts">${rows.join('')}</dl>${requirements(d)}`;
+}
+/** 회사 정보: 다른 사이트에서 회사를 검색하는 링크만 둔다. 회사 이름이 없으면 줄을 숨긴다. */
+function companyRow(job) {
+  const links = companyLinks(job.company);
+  if (!links.length) return '';
+  return `<div><dt>회사 정보</dt><dd>${links.map(link => `<a href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${escape(link.name)} 검색 <span aria-hidden="true">↗</span></a>`).join(' · ')}</dd></div>`;
 }
 function jobFamilies(job) {
   const families = familiesOf(job);

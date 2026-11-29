@@ -14,6 +14,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createServer } from '../../apps/web/server.mjs';
 import { normalizeJob } from '../../apps/web/lib/normalize-job.js';
+import { cleanCompanyName } from '../../apps/web/lib/company-links.js';
 import { defaults, matchJob, notificationCandidates } from '../../apps/web/lib/matching.js';
 import { initialState } from '../../apps/web/lib/state.js';
 import { FAMILIES } from '../../apps/web/lib/taxonomy.js';
@@ -157,6 +158,12 @@ try {
     const hrefs = await page.locator('#dialog-content a[href]').evaluateAll(links => links.map(link => link.href));
     assert.ok(hrefs.includes(target.url), JSON.stringify(hrefs));
     log.detail[name] = { id: target.id, title: target.title, originalLink: target.url };
+    // 회사 정보 줄: 검색 링크 3개가 있고, 주소에 정리한 회사명이 들어 있다.
+    const companyHrefs = hrefs.filter(href => /jobplanet|creditjob|search\.naver/.test(href));
+    const companyName = cleanCompanyName(target.company);
+    assert.equal(companyHrefs.length, 3, JSON.stringify(hrefs));
+    assert.ok(companyHrefs.every(href => href.includes(encodeURIComponent(companyName))), JSON.stringify(companyHrefs));
+    log.companyLinks = { ...log.companyLinks, [name]: { company: companyName, links: companyHrefs.length } };
     await shot(page, `4-detail-${name}`);
     await page.click('#close-dialog');
     await page.fill('input[name="keyword"]', '');
