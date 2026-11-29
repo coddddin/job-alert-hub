@@ -84,7 +84,9 @@ export function matchesCatalogFilters(job, filters) {
   if (filters.role !== 'all' && job.role !== filters.role) return false;
   if (!filters.includeUnspecified && job.experience === 'unspecified') return false;
   if (filters.region !== 'all' && matchesRegion(job.location, filters.region) === 'no') return false;
-  if (remoteFit(job, filters) === 'no') return false;
+  // 전체 탭은 재택이 확인된 공고만 보인다. 근무지를 못 읽었다고 재택일 가능성이 높아지지 않는다(재택 표기는 주로 제목에 있다).
+  // 확인이 필요한 공고는 맞춤 탭의 확인 필요에 남긴다(matchJob).
+  if (remoteFit(job, filters) !== 'yes') return false;
   return keywordFit(job, filters.keyword);
 }
 
