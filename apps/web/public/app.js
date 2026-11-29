@@ -1,10 +1,11 @@
 import { isStale, loadJobs } from './lib/load-jobs.js';
-import { candidatesOf, CAREERS, defaults, familiesOf, matchJob, matchesCatalogFilters, notificationCandidates, REGIONS, ROLES } from './lib/matching.js';
+import { candidatesOf, CAREERS, defaults, familiesOf, matchJob, matchesCatalogFilters, notificationCandidates, REGIONS, REMOTES, ROLES } from './lib/matching.js';
 import { FAMILIES, familyLabel } from './lib/taxonomy.js';
 import { initialState, sanitizeState, storageKey } from './lib/state.js';
 import { calendarUrl, EDUCATION, PERIODS } from './lib/calendar.js';
 import { experienceRank, nextSort, sortJobs, STATUS_RANK } from './lib/sort.js';
 import { siteLinks } from './lib/site-links.js';
+import { companyLinks } from './lib/company-links.js';
 import { countNew, isNewJob, nextVisit } from './lib/new-jobs.js';
 
 const data = await loadJobs({ search: location.search });
@@ -73,6 +74,10 @@ function fillFamilySelects() {
 fillFamilySelects();
 for (const select of document.querySelectorAll('select[name="region"]')) {
   select.innerHTML = REGIONS.map(region => `<option value="${region}">${region === 'all' ? '지역 전체' : region}</option>`).join('');
+}
+const REMOTE_LABELS = { any: '근무 형태 전체', possible: '재택 가능', full: '전면 재택' };
+for (const select of document.querySelectorAll('select[name="remote"]')) {
+  select.innerHTML = REMOTES.map(remote => `<option value="${remote}">${REMOTE_LABELS[remote]}</option>`).join('');
 }
 
 // ---------- 표시용 계산 ----------
@@ -263,7 +268,7 @@ function fillForm(form, values) {
 }
 function readForm(form) {
   const data = new FormData(form);
-  return { family: data.get('family'), families: hasProfile() ? state.profile.families : [], career: data.get('career'), role: data.get('role'), region: data.get('region'), keyword: data.get('keyword').trim(), includeUnspecified: data.has('includeUnspecified') };
+  return { family: data.get('family'), families: hasProfile() ? state.profile.families : [], career: data.get('career'), role: data.get('role'), region: data.get('region'), remote: data.get('remote'), keyword: data.get('keyword').trim(), includeUnspecified: data.has('includeUnspecified') };
 }
 function switchView(next) {
   view = next;
@@ -346,8 +351,15 @@ function facts(job) {
     d ? factRow('채용 인원', d.headcount ? `${d.headcount}명` : '') : '',
     factRow('고용 형태', job.employment),
     d ? factRow('우대', d.preferences) : factRow('모집', job.description),
+    companyRow(job),
   ];
   return `<dl class="facts">${rows.join('')}</dl>${requirements(d)}`;
+}
+/** 회사 정보: 다른 사이트에서 회사를 검색하는 링크만 둔다. 회사 이름이 없으면 줄을 숨긴다. */
+function companyRow(job) {
+  const links = companyLinks(job.company);
+  if (!links.length) return '';
+  return `<div><dt>회사 정보</dt><dd>${links.map(link => `<a href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${escape(link.name)} 검색 <span aria-hidden="true">↗</span></a>`).join(' · ')}</dd></div>`;
 }
 function jobFamilies(job) {
   const families = familiesOf(job);

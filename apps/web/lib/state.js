@@ -1,4 +1,4 @@
-import { CAREERS, defaults, FAMILY_FILTERS, REGIONS, ROLES } from './matching.js';
+import { CAREERS, defaults, FAMILY_FILTERS, REGIONS, REMOTES, ROLES } from './matching.js';
 import { FAMILY_IDS } from './taxonomy.js';
 import { defaultSort, sanitizeSort } from './sort.js';
 export const storageKey = 'job-alert-hub:prototype:v1';
@@ -26,6 +26,7 @@ export function sanitizeState(value) {
     if (FAMILY_FILTERS.includes(source.family)) clean[key].family = source.family;
     if (Array.isArray(source.families)) clean[key].families = [...new Set(source.families.filter(id => FAMILY_IDS.includes(id)))];
     if (CAREERS.includes(source.career)) clean[key].career = source.career;
+    if (REMOTES.includes(source.remote)) clean[key].remote = source.remote;
   }
   clean.sort = sanitizeSort(value.sort);
   clean.lastVisit = sanitizeVisit(value.lastVisit);

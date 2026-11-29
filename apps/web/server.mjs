@@ -23,6 +23,7 @@ export const routes = new Map([
   ['/lib/load-jobs.js', ['lib/load-jobs.js', js]],
   ['/lib/calendar.js', ['lib/calendar.js', js]],
   ['/lib/site-links.js', ['lib/site-links.js', js]],
+  ['/lib/company-links.js', ['lib/company-links.js', js]],
   ['/lib/new-jobs.js', ['lib/new-jobs.js', js]],
   ['/lib/taxonomy.js', ['lib/taxonomy.js', js]],
   // `pnpm build`가 만드는 북마클릿. 없으면 404이고 웹은 설치 버튼만 숨긴다.

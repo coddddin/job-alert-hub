@@ -14,7 +14,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createServer } from '../../apps/web/server.mjs';
 import { normalizeJob } from '../../apps/web/lib/normalize-job.js';
-import { defaults, matchJob, notificationCandidates } from '../../apps/web/lib/matching.js';
+import { cleanCompanyName } from '../../apps/web/lib/company-links.js';
+import { defaults, matchesCatalogFilters, matchJob, notificationCandidates } from '../../apps/web/lib/matching.js';
 import { initialState } from '../../apps/web/lib/state.js';
 import { FAMILIES } from '../../apps/web/lib/taxonomy.js';
 
@@ -207,6 +208,12 @@ try {
     const hrefs = await page.locator('#dialog-content a[href]').evaluateAll(links => links.map(link => link.href));
     assert.ok(hrefs.includes(target.url), JSON.stringify(hrefs));
     log.detail[name] = { id: target.id, title: target.title, originalLink: target.url };
+    // 회사 정보 줄: 검색 링크 3개가 있고, 주소에 정리한 회사명이 들어 있다.
+    const companyHrefs = hrefs.filter(href => /jobplanet|search\.naver/.test(href));
+    const companyName = cleanCompanyName(target.company);
+    assert.equal(companyHrefs.length, 3, JSON.stringify(hrefs));
+    assert.ok(companyHrefs.every(href => href.includes(encodeURIComponent(companyName))), JSON.stringify(companyHrefs));
+    log.companyLinks = { ...log.companyLinks, [name]: { company: companyName, links: companyHrefs.length } };
     await shot(page, `4-detail-${name}`);
     await page.click('#close-dialog');
     await page.fill('input[name="keyword"]', '');
@@ -296,6 +303,35 @@ try {
   log.jobkoreaMatch = { profile: 'IT·개발/신입/전국', jobkoreaInMatch: anyRegion.length, openItJobs: open.length,
     roles: anyRegion.map(id => byId.get(id).role) };
   await shot(page, '8-match-jobkorea');
+
+  // 9. 근무 형태(재택) 필터: 전체 탭·맞춤 탭 개수가 같은 규칙을 Node에서 적용한 값과 같고, 새로고침·모바일에서도 유지된다.
+  await page.click('[data-view="feed"]');
+  await page.selectOption('#filter-family', 'all');
+  await page.selectOption('#filter-region', 'all');
+  await page.click('[data-tab="all"]');
+  const catalogCount = remote => normalized.filter(job => matchesCatalogFilters(job, { ...defaults, family: 'all', region: 'all', remote })).length;
+  const remoteCounts = {};
+  for (const remote of ['any', 'possible', 'full']) {
+    await page.selectOption('#filter-remote', remote);
+    remoteCounts[remote] = await rows(page);
+    assert.equal(remoteCounts[remote], catalogCount(remote), `catalog rows for ${remote}`);
+  }
+  assert.equal(remoteCounts.any, snapshot.jobs.length);
+  const reviewFor = remote => normalized.filter(job => matchJob(job, { ...defaults, family: 'all', region: 'all', career: 'any', remote }).status === 'review').length;
+  await page.selectOption('#filter-career', 'any');
+  await page.selectOption('#filter-remote', 'possible');
+  assert.equal(Number(await page.textContent('#tab-review')), reviewFor('possible'));
+  await page.reload();
+  await page.waitForSelector('#job-list tr');
+  assert.equal(await page.inputValue('#filter-remote'), 'possible');
+  await page.click('[data-view="alerts"]');
+  assert.deepEqual(await page.locator('#alert-remote option').allTextContents(), ['근무 형태 전체', '재택 가능', '전면 재택']);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.click('[data-view="feed"]');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'horizontal scroll at 375px');
+  await shot(page, '9-remote-375');
+  log.remote = { catalog: remoteCounts, reviewWhenPossible: reviewFor('possible'),
+    parsed: normalized.reduce((n, job) => ({ ...n, [job.location.remote]: (n[job.location.remote] ?? 0) + 1 }), {}), persistedAfterReload: true, noHScrollAt375: true };
 
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ ok: true, ...log }, null, 2));
