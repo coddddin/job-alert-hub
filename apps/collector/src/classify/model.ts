@@ -114,17 +114,20 @@ export function withEstimate(result: Classified, title: string, tags: readonly s
   if (result.families.length || result.classification.nonHiring) return result;
   const estimate = estimateFamilies(title, tags);
   if (!estimate) return result;
-  let families: FamilyId[] = estimate.families;
   const candidates = new Set(result.classification.candidates ?? []);
+  const asCandidates = () => (candidates.size ? { candidates: [...candidates] } : {});
   // 제목이 가르치는 사람을 뽑는다(강사·튜터·교사)면 직무는 교육이다. IT 강의라도 IT 직무로 추정하지 않고,
   // IT 관심자가 놓치지 않게 IT는 후보로만 남긴다(평가: 사람인 미분류 88건의 강사·튜터 3건).
-  if (TEACHER_TITLE.test(title)) {
-    if (families.includes('it')) candidates.add('it');
-    families = ['education' as const, ...families.filter(family => family !== 'education' && family !== 'it')].slice(0, MAX_FAMILIES);
+  // 이때 근거는 제목 낱말이고, 모델 신뢰도는 교육 판정의 값이 아니므로 싣지 않는다.
+  const teacher = TEACHER_TITLE.exec(title)?.[0];
+  if (teacher && estimate.families[0] !== 'education') {
+    if (estimate.families.includes('it')) candidates.add('it');
+    const families = ['education' as const, ...estimate.families.filter(family => family !== 'education' && family !== 'it')].slice(0, MAX_FAMILIES);
+    return { kind: 'other', role: '', families, classification: { method: 'model', version: FAMILY_MODEL_VERSION, evidence: [`제목의 '${teacher}'`], ...asCandidates() } };
   }
   return {
-    kind: 'other', role: '', families,
-    classification: { method: 'model', version: FAMILY_MODEL_VERSION, confidence: estimate.confidence, evidence: estimate.evidence, ...(candidates.size ? { candidates: [...candidates] } : {}) },
+    kind: 'other', role: '', families: estimate.families,
+    classification: { method: 'model', version: FAMILY_MODEL_VERSION, confidence: estimate.confidence, evidence: estimate.evidence, ...asCandidates() },
   };
 }
 

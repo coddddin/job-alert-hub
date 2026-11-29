@@ -29,7 +29,9 @@ describe('family model', () => {
     const tutor = withEstimate(UNCLASSIFIED, '[재택근무] 대규모 튜터 모집 (풀스택 / 정보보안)', ['정보보안', '백엔드/서버개발', '풀스택']);
     expect(tutor.families[0]).toBe('education');
     expect(tutor.families).not.toContain('it');
-    expect(tutor.classification).toMatchObject({ method: 'model', candidates: ['it'] });
+    expect(tutor.classification).toMatchObject({ method: 'model', candidates: ['it'], evidence: ["제목의 '튜터'"] });
+    expect(tutor.classification.confidence).toBeUndefined(); // 모델 신뢰도는 IT 추정의 값이라 싣지 않는다
+    expect(withEstimate(UNCLASSIFIED, '영어회화 강사 모집', ['영어']).classification.confidence).toBeGreaterThan(0); // 모델이 이미 교육이면 그대로
     const developer = withEstimate(UNCLASSIFIED, '백엔드 개발자', ['Java', 'Spring']);
     expect(developer.families[0]).toBe('it');
     expect(developer.classification.candidates).toBeUndefined();
