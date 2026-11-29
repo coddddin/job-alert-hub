@@ -9,9 +9,11 @@ export const REGIONS = Object.freeze(['all', ...SIDO]);
 export const FAMILY_FILTERS = Object.freeze(['mine', 'all', ...FAMILY_IDS]);
 /** 경력 단계: 신입(경력 필수 공고 제외), 경력(신입 공고도 포함), 상관없음. */
 export const CAREERS = Object.freeze(['new', 'experienced', 'any']);
+/** 근무 형태: 전체, 재택 가능(전면+병행), 전면 재택. */
+export const REMOTES = Object.freeze(['any', 'possible', 'full']);
 
 // 첫 방문 질문에 답하지 않은 사람은 예전처럼 IT·개발 신입 기준으로 본다.
-export const defaults = Object.freeze({ family: 'it', families: Object.freeze([]), role: 'all', region: '서울', career: 'new', includeUnspecified: true, keyword: '' });
+export const defaults = Object.freeze({ family: 'it', families: Object.freeze([]), role: 'all', region: '서울', career: 'new', remote: 'any', includeUnspecified: true, keyword: '' });
 
 /** 공고의 직무군. 예전 스냅샷은 개발 공고만 알 수 있다. 모르면 빈 목록. */
 export function familiesOf(job) {
@@ -39,6 +41,20 @@ export function familyFit(job, filters) {
   return candidate ? 'candidate' : 'estimated';
 }
 
+/**
+ * 선택한 근무 형태에 드는지: 'yes' | 'no' | 'unknown'.
+ * 근무지를 하나도 읽지 못했거나 "외 N곳"처럼 숨은 근무지가 있으면 재택 여부를 알 수 없다('unknown').
+ */
+export function remoteFit(job, filters) {
+  const wanted = filters.remote ?? defaults.remote;
+  if (wanted === 'any') return 'yes';
+  const location = job.location ?? job.parsed?.location;
+  const remote = location?.remote;
+  if (remote === 'full' || (remote === 'partial' && wanted === 'possible')) return 'yes';
+  if (!location || location.places.length === 0 || location.others !== 0) return 'unknown';
+  return 'no';
+}
+
 function keywordFit(job, keyword) {
   const searchable = [job.title, job.company, ...job.skills].join(' ').toLocaleLowerCase();
   return keyword.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean).every(word => searchable.includes(word));
@@ -50,6 +66,7 @@ export function matchesCatalogFilters(job, filters) {
   if (filters.role !== 'all' && job.role !== filters.role) return false;
   if (!filters.includeUnspecified && job.experience === 'unspecified') return false;
   if (filters.region !== 'all' && matchesRegion(job.location, filters.region) === 'no') return false;
+  if (remoteFit(job, filters) === 'no') return false;
   return keywordFit(job, filters.keyword);
 }
 
@@ -68,16 +85,21 @@ export function matchJob(job, filters = defaults) {
   // 근무지 판단은 kr-job-parser에 맡긴다. "외 2곳"처럼 숨은 근무지가 있으면 'unknown'이 된다.
   const region = filters.region === 'all' ? 'yes' : matchesRegion(job.location, filters.region);
   if (region === 'no') return { status: 'exclude', reason: '선택한 근무지 아님' };
+  const remote = remoteFit(job, filters);
+  if (remote === 'no') return { status: 'exclude', reason: '재택 아님' };
   if (!keywordFit(job, filters.keyword)) return { status: 'exclude', reason: '검색어 불일치' };
   // 직무를 모르는 공고는 버리지 않고 확인 필요로 둔다. 알림에는 넣지 않는다.
   if (family === 'candidate') return { status: 'review', reason: `${candidatesOf(job).map(familyLabel).join('·')} 후보 · 직무 확인 필요`, candidate: true };
   if (family === 'unknown') return { status: 'review', reason: '직무 분류 대기 · 원문에서 직무 확인' };
   if (family === 'estimated') return { status: 'review', reason: `${familiesOf(job).map(familyLabel).join('·')} 추정 · 직무 확인 필요`, estimated: true };
+  // 재택을 원하는데 근무지 정보로 재택 여부를 알 수 없으면 버리지 않고 확인 필요로 둔다.
+  if (remote === 'unknown') return { status: 'review', reason: '재택 여부 확인 필요' };
   if (job.experience === 'unknown' || job.ambiguous || region === 'unknown') {
     return { status: 'review', reason: '근무지 또는 지원 조건 확인 필요' };
   }
   const families = familiesOf(job).map(familyLabel).join('·');
-  return { status: 'match', reason: `${families} · ${filters.region === 'all' ? '지역 제한 없음' : filters.region + ' 근무'} · ${job.experience === 'unspecified' ? '경력무관' : careerLabel[career]}` };
+  const remoteLabel = { possible: ' · 재택 가능', full: ' · 전면 재택' }[filters.remote] ?? '';
+  return { status: 'match', reason: `${families} · ${filters.region === 'all' ? '지역 제한 없음' : filters.region + ' 근무'} · ${job.experience === 'unspecified' ? '경력무관' : careerLabel[career]}${remoteLabel}` };
 }
 
 /**

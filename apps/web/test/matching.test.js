@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { jobs } from '../data/jobs.js';
-import { defaults, matchJob, notificationCandidates } from '../lib/matching.js';
+import { defaults, matchesCatalogFilters, matchJob, notificationCandidates, remoteFit } from '../lib/matching.js';
 import { initialState, sanitizeState } from '../lib/state.js';
 import { normalizeJob } from '../lib/normalize-job.js';
 
@@ -103,4 +103,38 @@ test('직무를 확정 못 한 IT 후보는 IT 관심자에게 확인 필요로 
   assert.equal(matchJob(elsewhere, base).candidate, true);
   assert.deepEqual(notificationCandidates([estimated, elsewhere], base).map(job => job.id), ['jobkorea:3', 'jobkorea:4']);
   assert.equal(matchJob(elsewhere, { ...base, families: ['medical'] }).status, 'exclude');
+});
+
+const withLocation = raw => normalizeJob({ ...jobs[0], raw: { ...jobs[0].raw, location: raw } }, '2026-11-29');
+test('근무 형태 필터: 재택 가능은 전면+병행, 전면 재택은 전면만, 기본은 전체', () => {
+  const full = withLocation('재택근무'), partial = withLocation('서울 강남구 (재택 병행)'), office = withLocation('서울 강남구');
+  const base = { ...defaults, region: 'all' };
+  for (const job of [full, partial, office]) assert.equal(matchJob(job, base).status, 'match');
+  const possible = { ...base, remote: 'possible' }, onlyFull = { ...base, remote: 'full' };
+  assert.deepEqual([full, partial, office].map(job => matchJob(job, possible).status), ['match', 'match', 'exclude']);
+  assert.deepEqual([full, partial, office].map(job => matchJob(job, onlyFull).status), ['match', 'exclude', 'exclude']);
+  assert.equal(matchJob(office, possible).reason, '재택 아님');
+  assert.match(matchJob(full, onlyFull).reason, /전면 재택/);
+  assert.match(matchJob(partial, possible).reason, /재택 가능/);
+  assert.deepEqual([full, partial, office].map(job => matchesCatalogFilters(job, onlyFull)), [true, false, false]);
+  assert.deepEqual([full, partial, office].map(job => matchesCatalogFilters(job, base)), [true, true, true]);
+});
+test('근무 형태 필터: 근무지를 모르거나 숨은 근무지가 있으면 버리지 않고 확인 필요', () => {
+  const filters = { ...defaults, region: 'all', remote: 'possible' };
+  for (const raw of ['', '외 2곳 서울 강남구']) {
+    const job = withLocation(raw);
+    assert.equal(remoteFit(job, filters), 'unknown', raw);
+    assert.deepEqual(matchJob(job, filters), { status: 'review', reason: '재택 여부 확인 필요' });
+    assert.equal(matchesCatalogFilters(job, filters), true);
+  }
+  assert.equal(remoteFit({ title: 'x' }, filters), 'unknown');
+  assert.equal(notificationCandidates([withLocation('')], filters).length, 0);
+  assert.equal(notificationCandidates([withLocation('재택근무')], filters).length, 1);
+});
+test('근무 형태는 알림 설정에도 저장되고 잘못된 값은 기본값', () => {
+  const state = initialState(); state.filters.remote = 'full'; state.notifications.remote = 'possible';
+  assert.deepEqual(sanitizeState(JSON.parse(JSON.stringify(state))), state);
+  const bad = sanitizeState({ version: 1, filters: { remote: 'x' }, notifications: { remote: 3 } });
+  assert.equal(bad.filters.remote, 'any'); assert.equal(bad.notifications.remote, 'any');
+  assert.equal(initialState().filters.remote, 'any');
 });

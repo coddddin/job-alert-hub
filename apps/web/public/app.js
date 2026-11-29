@@ -1,5 +1,5 @@
 import { isStale, loadJobs } from './lib/load-jobs.js';
-import { candidatesOf, CAREERS, defaults, familiesOf, matchJob, matchesCatalogFilters, notificationCandidates, REGIONS, ROLES } from './lib/matching.js';
+import { candidatesOf, CAREERS, defaults, familiesOf, matchJob, matchesCatalogFilters, notificationCandidates, REGIONS, REMOTES, ROLES } from './lib/matching.js';
 import { FAMILIES, familyLabel } from './lib/taxonomy.js';
 import { initialState, sanitizeState, storageKey } from './lib/state.js';
 import { calendarUrl, EDUCATION, PERIODS } from './lib/calendar.js';
@@ -68,6 +68,10 @@ function fillFamilySelects() {
 fillFamilySelects();
 for (const select of document.querySelectorAll('select[name="region"]')) {
   select.innerHTML = REGIONS.map(region => `<option value="${region}">${region === 'all' ? '지역 전체' : region}</option>`).join('');
+}
+const REMOTE_LABELS = { any: '근무 형태 전체', possible: '재택 가능', full: '전면 재택' };
+for (const select of document.querySelectorAll('select[name="remote"]')) {
+  select.innerHTML = REMOTES.map(remote => `<option value="${remote}">${REMOTE_LABELS[remote]}</option>`).join('');
 }
 
 // ---------- 표시용 계산 ----------
@@ -252,7 +256,7 @@ function fillForm(form, values) {
 }
 function readForm(form) {
   const data = new FormData(form);
-  return { family: data.get('family'), families: hasProfile() ? state.profile.families : [], career: data.get('career'), role: data.get('role'), region: data.get('region'), keyword: data.get('keyword').trim(), includeUnspecified: data.has('includeUnspecified') };
+  return { family: data.get('family'), families: hasProfile() ? state.profile.families : [], career: data.get('career'), role: data.get('role'), region: data.get('region'), remote: data.get('remote'), keyword: data.get('keyword').trim(), includeUnspecified: data.has('includeUnspecified') };
 }
 function switchView(next) {
   view = next;
