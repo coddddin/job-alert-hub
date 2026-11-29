@@ -34,9 +34,12 @@ test('정리한 회사명을 인코딩해 세 사이트의 검색 주소를 만�
     const url = new URL(link.url);
     assert.equal(url.protocol, 'https:');
     assert.ok(url.search.includes(encodeURIComponent('네이버')), link.url);
-    assert.ok(!link.url.includes('(주)') && !link.url.includes('%20'), link.url);
+    assert.ok(!link.url.includes('(주)'), link.url);
+    assert.ok(url.searchParams.get('query').startsWith('네이버'), link.url); // 앞 공백·법인 표기 없이
   }
   assert.equal(links[0].url, 'https://www.jobplanet.co.kr/search?query=%EB%84%A4%EC%9D%B4%EB%B2%84');
+  // 크레딧잡은 주소 형식을 확인하지 못해 네이버에서 "회사명 크레딧잡"을 검색한다.
+  assert.equal(new URL(links[1].url).searchParams.get('query'), '네이버 크레딧잡');
   assert.equal(links[2].url, 'https://search.naver.com/search.naver?query=%EB%84%A4%EC%9D%B4%EB%B2%84');
 });
 

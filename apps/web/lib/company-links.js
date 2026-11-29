@@ -2,7 +2,7 @@
  * 공고 상세의 "회사 정보" 줄: 회사 이름을 다른 사이트에서 검색하는 링크를 만든다.
  *
  * 이 사이트는 그 사이트의 회사 정보를 가져오지 않는다. 사용자가 링크를 눌러 새 창으로 이동할 뿐이다.
- * 검색 주소 형식은 이 개발 환경에서 접속해 확인하지 못했다(미확인, PR 본문 참고).
+ * 검색 주소 형식은 이 개발 환경에서 접속해 확인하지 못했다(잡플래닛은 널리 쓰이는 형식, 크레딧잡은 네이버 검색으로 대신).
  */
 
 /** 회사 법인 표기. 검색어에 남기면 결과가 줄어들어 뺀다. */
@@ -16,7 +16,8 @@ export function cleanCompanyName(name) {
 
 export const COMPANY_SITES = Object.freeze([
   { id: 'jobplanet', name: '잡플래닛', search: query => `https://www.jobplanet.co.kr/search?query=${query}` },
-  { id: 'creditjob', name: '크레딧잡', search: query => `https://www.creditjob.co.kr/search?keyword=${query}` },
+  // 크레딧잡은 도메인·검색 주소 형식을 확인하지 못해 네이버에서 "회사명 크레딧잡"을 검색한다(주소가 바뀌어도 깨지지 않게).
+  { id: 'creditjob', name: '크레딧잡', search: query => `https://search.naver.com/search.naver?query=${query}${encodeURIComponent(' 크레딧잡')}` },
   { id: 'naver', name: '네이버', search: query => `https://search.naver.com/search.naver?query=${query}` },
 ]);
 

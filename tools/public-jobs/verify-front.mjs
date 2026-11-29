@@ -159,7 +159,7 @@ try {
     assert.ok(hrefs.includes(target.url), JSON.stringify(hrefs));
     log.detail[name] = { id: target.id, title: target.title, originalLink: target.url };
     // 회사 정보 줄: 검색 링크 3개가 있고, 주소에 정리한 회사명이 들어 있다.
-    const companyHrefs = hrefs.filter(href => /jobplanet|creditjob|search\.naver/.test(href));
+    const companyHrefs = hrefs.filter(href => /jobplanet|search\.naver/.test(href));
     const companyName = cleanCompanyName(target.company);
     assert.equal(companyHrefs.length, 3, JSON.stringify(hrefs));
     assert.ok(companyHrefs.every(href => href.includes(encodeURIComponent(companyName))), JSON.stringify(companyHrefs));
