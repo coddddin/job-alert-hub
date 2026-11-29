@@ -1,6 +1,8 @@
 import type { CollectedJob } from '../job.js';
 import type { Provider } from './provider.js';
-import { classifyKeywords, classifySaraminTags, developmentEvidence, nonDevelopmentEvidence, SARAMIN_TAGS_VERSION, type Classified, type JobSignals } from '../classify/index.js';
+import { withEstimate } from '../classify/model.js';
+import { classifyKeywords, classifySaraminTags, developmentEvidence, nonDevelopmentEvidence, SARAMIN_TAGS_VERSION, type Classified, type FamilyId, type JobSignals } from '../classify/index.js';
+import { tagFamily } from '../classify/saramin-tags.js';
 
 export const publicFields = ['company', 'title', 'location', 'experience', 'deadline'] as const;
 export type PublicField = typeof publicFields[number];
@@ -82,7 +84,7 @@ const NOT_JOB = /^홈페이지\s*지원$/u;
 /** 여러 직무를 한 공고에 묶었다는 제목. 사이트 키워드만으로 개발 공고로 정하지 않는다. */
 const BUNDLED = /각\s*부문|부문별|분야별|공개\s*채용|공채|정기\s*채용|수시\s*채용|대규모|인재영입|[/,·].*(?:기획|영업|PM|사무|컨설)/u;
 
-function decide(title: string, raw: JobSignals | undefined): Classified {
+function decide(title: string, raw: JobSignals | undefined, company: string): Classified {
   const signals = raw && { ...raw, jobNames: raw.jobNames.filter(name => !NOT_JOB.test(name.trim())) };
   const rule = classifyKeywords(title, signals);
   if (!signals || rule.classification.nonHiring) return rule;
@@ -102,10 +104,9 @@ function decide(title: string, raw: JobSignals | undefined): Classified {
     return { kind: 'other', role: '', families: [], classification: { method: 'none', version: rule.classification.version, evidence: [...rule.classification.evidence.slice(0, 3), ...byTags.classification.evidence.slice(0, 2).map(e => e.replace(/^tag:/u, 'job:'))] } };
   }
   if (!byTags.families.length || byTags.families.includes('it')) return rule;
-  // 여러 부문을 묶은 공고는 직무군이 많아진다. 태그가 많은 상위 3개만 남겨 모든 맞춤에 끼지 않게 한다.
   return {
     ...byTags,
-    families: byTags.families.slice(0, 3),
+    families: rankFamilies(title, company, byTags.families),
     classification: {
       method: 'source-tag', version: `jobkorea-jobnames+${SARAMIN_TAGS_VERSION}`,
       evidence: byTags.classification.evidence.map(e => e.replace(/^tag:/u, 'job:')),
@@ -114,16 +115,39 @@ function decide(title: string, raw: JobSignals | undefined): Classified {
 }
 
 /**
+ * 사이트 직무 키워드로 정한 직무군의 순서를 다듬는다(평가: jobkorea-family-eval-2026-11-24.json).
+ * 채용 담당자가 여러 직무 분류에서 키워드를 고르면 키워드가 많은 분류가 1순위가 되는데(예: 사무직 공고에 물류 키워드 5개),
+ * 제목이 직무를 직접 말하면(예: "현장사무직(인사/행정/급여)") 그 직무군을 1순위로 올린다.
+ * 키워드에 없던 직무군은 더하지 않고, 2·3순위도 빼지 않는다(맞는 직무군을 잘라 맞춤에서 놓치지 않게).
+ * 여러 부문을 묶은 공고가 모든 맞춤에 끼지 않게 최대 3개.
+ */
+function rankFamilies(title: string, company: string, families: readonly FamilyId[]): FamilyId[] {
+  const top3 = families.slice(0, 3);
+  // 회사 이름 낱말(예: "○○도시공사", "○○건설")은 직무가 아니므로 뺀다.
+  const own = company.replace(/\(.*?\)|㈜|주식회사|유한회사|\s/gu, '');
+  const votes = new Map<FamilyId, number>();
+  for (const word of title.split(/[^\p{L}\p{N}]+/u)) {
+    if (!word || (own && (own.includes(word) || word.includes(own)))) continue;
+    const family = tagFamily(word);
+    if (family && top3.includes(family)) votes.set(family, (votes.get(family) ?? 0) + 1);
+  }
+  // 제목에 가장 많이 나온 직무군을 1순위로. 같으면 키워드 순위가 앞선 쪽(정렬은 안정적이라 원래 순서가 남는다).
+  const named = [...top3].sort((a, b) => (votes.get(b) ?? 0) - (votes.get(a) ?? 0))[0];
+  return named && votes.get(named) ? [named, ...top3.filter(family => family !== named)] : top3;
+}
+
+/**
  * 판정 결과에 더해, 직무를 확정하지 못한 채용 공고라도 제목·사이트 직무 키워드에 개발 신호가 있으면
  * IT 후보로 표시한다. 후보는 확정이 아니므로 직무군(families)은 비워 두고 근거만 붙인다.
  */
-export function classifyJobKorea(title: string, raw: JobSignals | undefined): Classified {
-  const result = decide(title, raw);
+export function classifyJobKorea(title: string, raw: JobSignals | undefined, company = ''): Classified {
+  const result = decide(title, raw, company);
   if (result.families.length || result.classification.nonHiring) return result;
   const signals = raw && { ...raw, jobNames: raw.jobNames.filter(name => !NOT_JOB.test(name.trim())) };
   const dev = developmentEvidence(title, signals);
-  if (!dev.length) return result;
-  return { ...result, classification: { ...result.classification, candidates: ['it'], evidence: [...new Set([...result.classification.evidence, ...dev])].slice(0, 8) } };
+  const flagged = dev.length ? { ...result, classification: { ...result.classification, candidates: ['it'], evidence: [...new Set([...result.classification.evidence, ...dev])].slice(0, 8) } } : result;
+  // 규칙·사이트 키워드가 못 정한 공고만 모델이 추정한다(평가: tools/public-jobs/family-model-eval-2026-11-28.json).
+  return withEstimate(flagged, title, signalTags(raw));
 }
 
 /** 목록 표시와 검색에 쓰는 꼬리표: 사이트 직무 키워드와 스킬, 중복 없이 최대 10개. */
@@ -140,7 +164,7 @@ function toJob(item: PublicJobObservation): CollectedJob | null {
     raw: { location: location.value ?? '', experience: experience.value ?? '', deadline: deadline.value ?? '' },
     // Rule classification from the extractor's raw signals; without signals it stays unclassified.
     // No invented company homepage, education or requirements.
-    ...classifyJobKorea(title.value, item.signals), employment: '', tags: signalTags(item.signals), description: '', details: null,
+    ...classifyJobKorea(title.value, item.signals, company.value), employment: '', tags: signalTags(item.signals), description: '', details: null,
   };
 }
 

@@ -8,7 +8,7 @@ const pick = (title: string, s?: JobSignals) => {
 };
 
 // 실제 잡코리아 표본에서 본 경계 사례를 합성 값으로 옮긴 것. 판정 순서(설계 4절)를 고정한다.
-describe('keyword rules (keyword-rules/1)', () => {
+describe('keyword rules (keyword-rules/2)', () => {
   it('needs extractor signals; a title alone is never enough', () => {
     expect(pick('백엔드 개발자')).toMatchObject({ method: 'none', role: '' });
     expect(pick('백엔드 개발자', signals([]))).toMatchObject({ method: 'none', role: '' });
@@ -66,7 +66,7 @@ describe('keyword rules (keyword-rules/1)', () => {
   it('matches English keywords on word boundaries and records evidence', () => {
     expect(pick('JavaScript 퍼블리싱', signals(['홈페이지'])).kind).toBe('other');
     const r = classifyKeywords('백엔드 개발자', signals(['서버 개발'], ['Spring']));
-    expect(r.classification).toMatchObject({ method: 'rule', version: 'keyword-rules/1' });
+    expect(r.classification).toMatchObject({ method: 'rule', version: 'keyword-rules/2' });
     expect(r.classification.evidence).toEqual(expect.arrayContaining(['title:백엔드', 'skill:Spring']));
   });
 });

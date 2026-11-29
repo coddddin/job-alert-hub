@@ -3,6 +3,7 @@ import { candidatesOf, CAREERS, defaults, familiesOf, matchJob, matchesCatalogFi
 import { FAMILIES, familyLabel } from './lib/taxonomy.js';
 import { initialState, sanitizeState, storageKey } from './lib/state.js';
 import { calendarUrl, EDUCATION, PERIODS } from './lib/calendar.js';
+import { experienceRank, nextSort, sortJobs, STATUS_RANK } from './lib/sort.js';
 import { siteLinks } from './lib/site-links.js';
 
 const data = await loadJobs({ search: location.search });
@@ -169,8 +170,10 @@ function render() {
   });
   $('#saved-count').textContent = state.bookmarks.filter(id => jobs.some(job => job.id === id)).length;
 
-  const visible = (tab === 'all' ? browse : scoped.filter(x => x.result.status === tab))
-    .sort((a, b) => (daysLeft(a.job) ?? Infinity) - (daysLeft(b.job) ?? Infinity));
+  const visible = sortJobs(tab === 'all' ? browse : scoped.filter(x => x.result.status === tab), state.sort,
+    ({ job, result }) => ({ days: daysLeft(job), title: job.title, experience: experienceRank(job.parsed.experience),
+      location: placeName(job), status: STATUS_RANK[result.status] }));
+  renderSortBar();
   $('#job-list').innerHTML = visible.length
     ? visible.map(x => row(x.job, x.result)).join('')
     : `<tr class="empty"><td colspan="6">${view === 'saved' ? '이 탭에 해당하는 스크랩 공고가 없어요.' : '이 탭에 해당하는 공고가 없어요. 필터를 바꾸거나 위 사이트에서 같은 조건으로 찾아보세요.'}</td></tr>`;
@@ -180,6 +183,36 @@ function render() {
     ? `출처: ${data.sources.map(source => `${sourceLabel(source)} ${kst(source.collectedAt)} 수집`).join(', ')}`
     : `샘플 기준일 ${today} · 실제 공고 아님`;
 }
+
+/** 근무지 정렬 값: 첫 근무지의 시·도와 시·군·구. 근무지 정보가 없으면 null(맨 뒤). */
+function placeName(job) {
+  const place = job.parsed.location?.places?.[0];
+  return place ? [place.sido, place.sigungu].filter(Boolean).join(' ') : null;
+}
+
+/** 표 머리글과 좁은 화면의 버튼 줄에 지금 정렬 기준·방향을 ▲/▼와 aria로 표시한다. */
+function renderSortBar() {
+  const { key, dir } = state.sort;
+  const order = dir === 'asc' ? '오름차순' : '내림차순';
+  for (const button of document.querySelectorAll('[data-sort]')) {
+    const active = button.dataset.sort === key;
+    const label = button.dataset.label;
+    button.setAttribute('aria-pressed', String(active));
+    // 방향 화살표는 CSS가 글자 앞(왼쪽 구분선 쪽)에 그린다. 글자는 항목 이름 그대로.
+    button.textContent = label;
+    if (active) button.dataset.dir = dir; else delete button.dataset.dir;
+    button.setAttribute('aria-label', `${label}순 정렬${active ? `, 현재 ${order}` : ''}`);
+    button.closest('th')?.setAttribute('aria-sort', active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none');
+  }
+}
+function onSortClick(event) {
+  const button = event.target.closest('[data-sort]');
+  if (!button) return;
+  state.sort = nextSort(state.sort, button.dataset.sort);
+  persist(); render();
+}
+document.querySelector('.jobs thead').addEventListener('click', onSortClick);
+$('#sort-bar').addEventListener('click', onSortClick);
 
 /** 다른 사이트의 공고는 가져오지 않는다. 지금 필터를 그 사이트 검색 주소로 옮겨 이동만 시킨다. */
 function renderSiteLinks() {
@@ -316,7 +349,7 @@ function classificationNote(job) {
   const c = job.classification;
   if (!c) return '';
   const evidence = c.evidence.slice(0, 4).join(', ');
-  return ({ 'source-code': `출처 분류 ${evidence}`, 'source-tag': `출처 태그 ${evidence}`, rule: `자동 분류 · 근거: ${evidence}`, model: `자동 추정 · 근거: ${evidence}${typeof c.confidence === 'number' ? ` · 신뢰도 ${Math.round(c.confidence * 100)}%` : ''}`, none: c.candidates?.length ? `${c.candidates.map(familyLabel).join('·')} 후보 · 근거: ${evidence} · 원문에서 직무를 확인해 주세요` : '출처에 직무 정보가 없어 원문에서 확인해 주세요' })[c.method] ?? '';
+  return ({ 'source-code': `출처 분류 ${evidence}`, 'source-tag': `출처 태그 ${evidence}`, rule: `자동 분류 · 근거: ${evidence}`, model: `자동 추정 · 근거: ${evidence}${typeof c.confidence === 'number' ? ` · 신뢰도 ${Math.round(c.confidence * 100)}%` : ''}${c.candidates?.length ? ` · ${c.candidates.map(familyLabel).join('·')} 후보` : ''}`, none: c.candidates?.length ? `${c.candidates.map(familyLabel).join('·')} 후보 · 근거: ${evidence} · 원문에서 직무를 확인해 주세요` : '출처에 직무 정보가 없어 원문에서 확인해 주세요' })[c.method] ?? '';
 }
 const PREVIEW_LINES = 6;
 /** "일반요건", "필수요건", "채용분야 응시자격"처럼 짧고 요건·자격으로 끝나는 줄은 소제목으로 본다. */

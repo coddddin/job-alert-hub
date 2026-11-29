@@ -11,11 +11,12 @@
  * 사전을 고치면 버전을 올리고, 고치는 데 쓰지 않은 표본으로 다시 잰다.
  * v2(2026-11-17): v1 표본 오탐(게임 QA·운영 기획자·학습튜터·하드웨어)에서 QA·기획·디자인 태그와 제목 거부어 추가.
  * v3(2026-11-17): 16개 직무군(classify/taxonomy.ts)으로 확장. 개발 판정 규칙은 v2와 같다.
+ * v4(2026-11-29): 마케팅 패턴에 '마케터' 추가(누락). 다른 규칙은 v3과 같다.
  */
 import type { Classified } from './index.js';
 import type { FamilyId } from './taxonomy.js';
 
-export const SARAMIN_TAGS_VERSION = 'saramin-tags/3';
+export const SARAMIN_TAGS_VERSION = 'saramin-tags/4';
 
 type Role = '프론트엔드' | '백엔드' | '풀스택' | '모바일' | '게임' | '데이터·AI' | '임베디드';
 
@@ -88,7 +89,7 @@ const FAMILY_PATTERNS: readonly (readonly [FamilyId, RegExp])[] = [
   ['medical', /간호|병원|의원|약사|방사선사|임상병리|요양|진료|수술|원무|의료|치위생|물리치료|초음파|보건|외래|(?:내|외|치|피부|정형외|산부인|한방|영상의학)과$/u],
   ['public', /법무|법률|변호사|송무|특허|소방|경찰|교정직|군무원|컴플라이언스|^감사$/u],
   ['finance', /금융|보험|은행|대출|증권|여신|채권|텔러|자산관리|핀테크|투자|펀드|카드사/u],
-  ['marketing', /마케팅|홍보|광고|브랜딩|브랜드관리|프로모션|PR$/u],
+  ['marketing', /마케팅|마케터|홍보|광고|브랜딩|브랜드관리|프로모션|PR$/u],
   ['sales', /영업|판매|판촉|텔레마케팅/u],
   ['design', /디자인|디자이너/u],
   ['media', /영상|방송|촬영|PD|기자|에디터|아나운서|쇼호스트|콘텐츠|유튜브|만화|웹툰|공연|음악|조명|엔터테인먼트|애프터이펙트/u],
