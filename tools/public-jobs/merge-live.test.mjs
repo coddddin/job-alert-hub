@@ -113,3 +113,43 @@ test('collection plan gives the focus families their share of search slots', asy
   assert.equal(new Set(list).size, 10);
   assert.deepEqual(schedule(readPlan(null), { slots: 2, defaults: ['사무', '금융', '마케팅'], hour: 1 }), ['금융', '마케팅']);
 });
+
+test('firstSeenAt: 이전 값을 이어받고(없으면 seenAt, 출처 수집 시각 순), 새 공고는 이번 수집 시각을 받는다', async () => {
+  const { stampFirstSeen } = await import('./merge-live.mjs');
+  const job = (id, extra = {}) => ({ ...base.jobs[0], id, source: id.split(':')[0], ...extra });
+  const current = { ...base, sources: [...base.sources, { name: 'jobkorea', label: '잡코리아', total: 1, skipped: 0, collectedAt: '2026-11-17T05:00:00Z' }],
+    jobs: [job('alio:1'), job('alio:2'), job('jobkorea:1'), job('jobkorea:2'), job('jobkorea:3'), job('alio:4', { firstSeenAt: '2026-11-17T09:00:00Z' })] };
+  const previous = { ...base, sources: [{ name: 'alio', collectedAt: '2026-11-10T00:00:00Z' }, { name: 'jobkorea', collectedAt: '2026-11-12T00:00:00+09:00' }],
+    jobs: [job('alio:1', { firstSeenAt: '2026-11-01T00:00:00Z' }), job('alio:2'), job('jobkorea:1', { seenAt: '2026-11-14T00:00:00Z' }), job('jobkorea:2'), job('alio:4', { firstSeenAt: 'bad' }), { id: 5 }] };
+  const got = stampFirstSeen(current, previous).jobs.map(j => [j.id, j.firstSeenAt]);
+  assert.deepEqual(got, [
+    ['alio:1', '2026-11-01T00:00:00.000Z'], // 이어받음
+    ['alio:2', '2026-11-10T00:00:00.000Z'], // 값 없음 → ALIO 이전 수집 시각
+    ['jobkorea:1', '2026-11-14T00:00:00.000Z'], // seenAt
+    ['jobkorea:2', '2026-11-11T15:00:00.000Z'], // 이전 출처 수집 시각
+    ['jobkorea:3', '2026-11-17T05:00:00.000Z'], // 처음 봄 → 이번 출처 수집 시각
+    ['alio:4', '2026-11-10T00:00:00.000Z'], // 이전 값이 잘못됨 → 폴백
+  ]);
+  // 이전 스냅샷의 출처·수집 시각이 모두 없으면 붙이지 않는다.
+  const bare = { version: 1, jobs: [job('alio:1')] };
+  assert.equal(stampFirstSeen({ ...base, jobs: [job('alio:1')] }, bare).jobs[0].firstSeenAt, undefined);
+  // 이전 스냅샷을 못 읽으면 같은 객체 그대로.
+  for (const bad of [null, { version: 2 }, { version: 1, jobs: 'x' }]) assert.equal(stampFirstSeen(current, bad), current);
+});
+
+test('CLI: 배치가 하나도 합쳐지지 않아도(ALIO만) 이전 스냅샷이 있으면 firstSeenAt이 붙고, 없으면 그대로다', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'merge-first-'));
+  const run = args => execFileSync(process.execPath, [path.join(import.meta.dirname, 'merge-live.mjs'), '--batch', path.join(dir, 'none.json'), ...args]);
+  const prevFile = path.join(dir, 'previous.json');
+  writeFileSync(prevFile, JSON.stringify({ ...base, jobs: [{ ...base.jobs[0], firstSeenAt: '2026-11-01T00:00:00.000Z' }, { ...base.jobs[0], id: 'alio:2' }] }));
+  const file = path.join(dir, 'snapshot.json');
+  writeFileSync(file, JSON.stringify({ ...base, jobs: [base.jobs[0], { ...base.jobs[0], id: 'alio:3' }] }));
+  run(['--base', file, '--previous', prevFile]);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).jobs.map(j => [j.id, j.firstSeenAt]),
+    [['alio:1', '2026-11-01T00:00:00.000Z'], ['alio:3', base.collectedAt]]);
+  const plain = path.join(dir, 'plain.json');
+  writeFileSync(plain, JSON.stringify(base));
+  const before = readFileSync(plain, 'utf8');
+  run(['--base', plain, '--previous', path.join(dir, 'missing.json')]);
+  assert.equal(readFileSync(plain, 'utf8'), before);
+});

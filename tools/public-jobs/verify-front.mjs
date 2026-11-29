@@ -138,6 +138,56 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   log.sort = { rows: byTitle.length, header: 'title asc → desc, persisted after reload', mobile: 'sort bar visible, no horizontal scroll' };
 
+  // 2c. 새 공고 표시: 첫 방문엔 NEW가 없고, 다음 방문부터 지난 방문 이후 firstSeenAt인 공고에만 배지·토글이 나온다.
+  {
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const ids = await page.locator('#job-list .job-title').evaluateAll(list => list.slice(0, 3).map(el => el.dataset.detail));
+    const marked = { ...snapshot, jobs: snapshot.jobs.map(job => ({ ...job, firstSeenAt: ids.includes(job.id) ? '2026-11-20T12:00:00.000Z' : '2026-11-01T00:00:00.000Z' })) };
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'new-badge-')), 'snapshot.json');
+    await writeFile(file, JSON.stringify(marked));
+    const fresh = await serve(file);
+    try {
+      const open = async seed => {
+        const ctx = await browser.newContext();
+        if (seed) await ctx.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value); }, ['job-alert-hub:prototype:v1', JSON.stringify({ version: 1, profile: { skipped: true }, filters: { family: 'all', role: 'all', career: 'any', region: 'all', includeUnspecified: true, keyword: '' }, lastVisit: seed })]);
+        const p = await ctx.newPage();
+        await p.goto(fresh.url);
+        await p.waitForSelector('#job-list tr');
+        return { ctx, p };
+      };
+      const first = await open(null);
+      assert.equal(await first.p.locator('.new-badge').count(), 0);
+      assert.equal(await first.p.locator('#new-bar').isHidden(), true);
+      assert.ok(await first.p.evaluate(() => JSON.parse(localStorage.getItem('job-alert-hub:prototype:v1')).lastActive));
+      await first.ctx.close();
+      const next = await open('2026-11-10T00:00:00.000Z');
+      const q = next.p;
+      await q.waitForFunction(() => document.querySelector('#filter-family')?.value === 'all');
+      assert.equal(await q.locator('#job-list tr:not(.empty) .new-badge').count(), 3);
+      assert.equal(await q.textContent('#new-count'), '3');
+      await q.click('#new-toggle');
+      assert.equal(await rows(q), 3);
+      assert.equal(await q.locator('#new-toggle').getAttribute('aria-pressed'), 'true');
+      await q.setViewportSize({ width: 375, height: 800 });
+      assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await shot(q, '2c-new-badge');
+      await q.click('#new-toggle');
+      assert.equal(await rows(q), snapshot.jobs.length);
+      await q.reload(); // 30분 안의 새로고침은 같은 방문: NEW가 그대로 남는다.
+      await q.waitForSelector('#job-list tr');
+      assert.equal(await q.textContent('#new-count'), '3');
+      // 30분 넘게 비웠다 다시 오면(마지막으로 연 시각을 앞당겨 흉내) 그 시각이 기준이 되어 NEW가 없다.
+      await q.evaluate(key => { const v = JSON.parse(localStorage.getItem(key)); v.lastActive = '2026-11-25T00:00:00.000Z'; localStorage.setItem(key, JSON.stringify(v)); }, 'job-alert-hub:prototype:v1');
+      await q.reload();
+      await q.waitForSelector('#job-list tr');
+      assert.equal(await q.locator('.new-badge').count(), 0);
+      assert.equal(await q.locator('#new-bar').isHidden(), true);
+      await next.ctx.close();
+      log.newBadge = { firstVisit: 'no badge, no toggle', nextVisit: '3 NEW rows, toggle filters to 3', afterReload: 'kept within 30 min', nextVisit30m: 'none', mobile: 'no horizontal scroll' };
+    } finally { fresh.server.close(); }
+  }
+
   // 3-4. Per private source: search a real job by company, open its detail, check the original link.
   log.search = {};
   log.detail = {};

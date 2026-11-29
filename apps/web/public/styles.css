@@ -108,6 +108,10 @@ h1 { font-family: var(--serif); font-weight: 900; font-size: 40px; letter-spacin
 .dday { font-family: var(--serif); font-weight: 900; font-size: 24px; letter-spacing: -.02em; color: var(--accent); white-space: nowrap; }
 .dday.calm { color: var(--mute); }
 .exclude .dday { color: var(--mute); }
+.new-bar { margin-top: 8px; }
+.new-bar button { font-size: 13px; padding: 6px 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); background: var(--card); }
+.new-bar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.new-badge { flex: none; font-size: 10px; font-weight: 700; line-height: 1.5; padding: 0 6px; border-radius: 999px; color: var(--accent); border: 1px solid var(--accent); letter-spacing: .04em; }
 .title-row { display: flex; align-items: center; gap: 8px; }
 .job-title { font-family: var(--serif); font-weight: 700; font-size: 16px; text-align: left; line-height: 1.4; }
 .job-title:hover { text-decoration: underline; text-underline-offset: 3px; }
