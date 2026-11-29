@@ -5,6 +5,7 @@ import { initialState, sanitizeState, storageKey } from './lib/state.js';
 import { calendarUrl, EDUCATION, PERIODS } from './lib/calendar.js';
 import { experienceRank, nextSort, sortJobs, STATUS_RANK } from './lib/sort.js';
 import { siteLinks } from './lib/site-links.js';
+import { countNew, isNewJob } from './lib/new-jobs.js';
 
 const data = await loadJobs({ search: location.search });
 const { jobs, today } = data;
@@ -32,6 +33,9 @@ try {
   state = sanitizeState(saved);
   if (catalog && !saved?.filters) state.filters.region = 'all';
 } catch { storageAvailable = false; }
+// 지난 방문 시각은 페이지를 연 시점 값으로 고정한다(보는 도중 NEW가 사라지지 않게). 이번 방문 시각은 다음 방문용으로 저장한다.
+const lastVisit = state.lastVisit;
+let onlyNew = false;
 const hasProfile = () => Boolean(state.profile && !state.profile.skipped);
 let view = 'feed';
 let tab = hasProfile() || !catalog ? 'match' : 'all';
@@ -120,7 +124,7 @@ function row(job, result) {
   const calm = daysLeft(job) === null || result.status === 'exclude';
   return `<tr class="${result.status}">
     <td class="cell-dday"><span class="dday${calm ? ' calm' : ''}">${ddayLabel(job)}</span></td>
-    <td class="cell-title"><div class="title-row">${live ? sourceBadge(job) : ''}<button class="job-title" data-detail="${escape(job.id)}">${escape(job.title)}</button><button class="save" data-save="${escape(job.id)}" aria-pressed="${saved}" aria-label="${escape(job.company)} 스크랩">${saved ? '◆' : '◇'}</button></div><span class="sub">${[job.company, job.role, job.skills.join(', '), state.applications[job.id]].filter(Boolean).map(escape).join(' · ')}</span></td>
+    <td class="cell-title"><div class="title-row">${live ? sourceBadge(job) : ''}<button class="job-title" data-detail="${escape(job.id)}">${escape(job.title)}</button>${isNewJob(job, lastVisit) ? '<span class="new-badge">NEW</span>' : ''}<button class="save" data-save="${escape(job.id)}" aria-pressed="${saved}" aria-label="${escape(job.company)} 스크랩">${saved ? '◆' : '◇'}</button></div><span class="sub">${[job.company, job.role, job.skills.join(', '), state.applications[job.id]].filter(Boolean).map(escape).join(' · ')}</span></td>
     ${valueCell(job.raw.experience, describeExperience(job.parsed.experience), 'cell-exp')}
     ${valueCell(job.raw.location, describeLocation(job.parsed.location), 'cell-loc')}
     ${valueCell(job.raw.deadline, describeDeadline(job.parsed.deadline), 'cell-ddl')}
@@ -139,7 +143,8 @@ function render() {
   const source = $('#filter-source').value;
   const scoped = results.filter(({ job }) =>
     (source === 'all' || sourceKey(job) === source) &&
-    (view !== 'saved' || state.bookmarks.includes(job.id)));
+    (view !== 'saved' || state.bookmarks.includes(job.id)) &&
+    (!onlyNew || isNewJob(job, lastVisit)));
   const browse = scoped.filter(({ job }) => matchesCatalogFilters(job, state.filters));
   const count = status => scoped.filter(x => x.result.status === status).length;
   const match = count('match');
@@ -168,6 +173,10 @@ function render() {
     button.classList.toggle('active', active);
     button.setAttribute('aria-selected', String(active));
   });
+  const newTotal = countNew(jobs, lastVisit);
+  $('#new-bar').hidden = !newTotal;
+  $('#new-count').textContent = newTotal;
+  $('#new-toggle').setAttribute('aria-pressed', String(onlyNew));
   $('#saved-count').textContent = state.bookmarks.filter(id => jobs.some(job => job.id === id)).length;
 
   const visible = sortJobs(tab === 'all' ? browse : scoped.filter(x => x.result.status === tab), state.sort,
@@ -213,6 +222,7 @@ function onSortClick(event) {
 }
 document.querySelector('.jobs thead').addEventListener('click', onSortClick);
 $('#sort-bar').addEventListener('click', onSortClick);
+$('#new-toggle').addEventListener('click', () => { onlyNew = !onlyNew; render(); });
 
 /** 다른 사이트의 공고는 가져오지 않는다. 지금 필터를 그 사이트 검색 주소로 옮겨 이동만 시킨다. */
 function renderSiteLinks() {
@@ -444,5 +454,7 @@ $('#onboarding-skip').addEventListener('click', () => onboarding.close());
 onboarding.addEventListener('close', () => { if (!state.profile) applyProfile({ skipped: true }); });
 $('#open-onboarding').addEventListener('click', openOnboarding);
 render();
+state.lastVisit = new Date().toISOString();
+if (storageAvailable) persist();
 if (storageAvailable && !state.profile) openOnboarding();
 if (!storageAvailable) toast('저장된 설정을 읽을 수 없어 기본값으로 시작합니다.');

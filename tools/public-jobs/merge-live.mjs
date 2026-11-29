@@ -85,6 +85,27 @@ export function carryOver(snapshot, previous, { carryHours = 72, now = new Date(
 }
 
 /**
+ * 모든 공고(ALIO 포함)에 처음 본 시각 `firstSeenAt`을 붙인다. 이전 배포 스냅샷에 같은 id가 있으면 그 값을 이어받고
+ * (없으면 그 공고의 seenAt, 그것도 없으면 이전 스냅샷의 출처 수집 시각), 처음 보는 공고면 이번 출처 수집 시각이다.
+ * 이전 스냅샷을 못 읽으면 아무것도 붙이지 않는다(화면은 firstSeenAt이 없으면 새 공고로 치지 않는다).
+ */
+export function stampFirstSeen(snapshot, previous) {
+  if (previous?.version !== 1 || !Array.isArray(previous.jobs)) return snapshot;
+  const iso = value => { const time = Date.parse(value ?? ''); return Number.isFinite(time) ? new Date(time).toISOString() : null; };
+  const collected = (sources, name, fallback) => iso(sources?.find(entry => entry?.name === name)?.collectedAt) ?? iso(fallback);
+  const before = new Map(previous.jobs.filter(job => typeof job?.id === 'string').map(job => [job.id, job]));
+  const jobs = snapshot.jobs.map(job => {
+    const old = before.get(job.id);
+    const name = job.id.split(':')[0];
+    const firstSeenAt = old
+      ? iso(old.firstSeenAt) ?? iso(old.seenAt) ?? collected(previous.sources, name, previous.collectedAt)
+      : collected(snapshot.sources, name, snapshot.collectedAt);
+    return firstSeenAt ? { ...job, firstSeenAt } : job;
+  });
+  return { ...snapshot, jobs };
+}
+
+/**
  * 모델 도입 전에 수집돼 미분류로 이월되는 공고에도 같은 추정 단계를 적용한다(다시 수집될 때까지 기다리지 않게).
  * 확정·비채용·이미 추정된 공고는 그대로 둔다. 꼬리표는 수집 때와 같은 값(사이트 직무 키워드·스킬)이다.
  */
@@ -131,6 +152,9 @@ async function main() {
     const result = carryOver(snapshot ?? base, previous, { carryHours: plan.carryHours });
     const total = Object.values(result.carried).reduce((a, b) => a + b, 0);
     if (total) { snapshot = result.snapshot; lines.push(`carried from previous: ${Object.entries(result.carried).map(([k, v]) => `${k} ${v}`).join(', ')}`); }
+    // 배치가 하나도 합쳐지지 않아도(ALIO만) 처음 본 시각은 붙인다. 이전 스냅샷을 못 읽었으면 그대로 둔다.
+    const stamped = stampFirstSeen(snapshot ?? base, previous);
+    if (stamped !== (snapshot ?? base)) { snapshot = stamped; lines.push('firstSeenAt stamped'); }
   }
   if (snapshot) {
     // Write next to the target then rename, so a crash never leaves a half-written snapshot.
