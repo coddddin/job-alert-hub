@@ -13,11 +13,11 @@
     "general": "잡코리아 기본 목록 joblist?menucode=search(123건)에서 시드별 무작위",
     "dev": "검색 목록에서 무작위, 이전 회차 ID 제외. 검색어: train~holdout3 개발자·백엔드·프론트엔드·소프트웨어 / holdout4 엔지니어·IT·서버·앱개발·데이터 / holdout5 웹개발·자바·파이썬·국비 / holdout6 프로그래머·교육생·인턴·SW / holdout7 프로그래머·PLC·임베디드·QA·게임 / holdout8 개발·엔지니어·하드웨어·펌웨어",
     "requests": {
-      "detailAttempted": 389,
-      "detailHttp200": 379,
+      "detailAttempted": 429,
+      "detailHttp200": 419,
       "redirectsExcluded": 10,
       "blockedOrStopped": 0,
-      "listingPages": 60,
+      "listingPages": 66,
       "structureProbes": "상세 3건·목록 2건(신호 위치 확인용, 평가 미사용)"
     }
   },
@@ -201,6 +201,36 @@
         },
         "changedVersusMain": "5건, 모두 IT 아님(기타) → 미분류. IT 예측 변화 0"
       }
+    },
+    {
+      "date": "2026-11-29",
+      "dictionaryVersion": "keyword-rules/3",
+      "dictionarySha256": "44b2c619274b6d7c4f5ebec8689aa919c8c34a3922cf8c1763dcc0ea40379de8",
+      "keywordsTsSha256": "b71ebdfac09fb45e64a93002082c748675917d8a217542f06a02dd4d328e2c1c",
+      "publicJobsTsSha256": "1d77d1ab077b66c86917d10943ddb949d75805159db83e4e716fe4174572885f",
+      "change": "mixed 약점: 제목이 하드웨어·회로 설계를 함께 말하면(hardwareTitle) 개발로 확정하지 않는다. 규칙이 묶음 공고(직무별 상이·PM 제목·직무 나열·하드웨어 제목)로 보류한 공고는 사이트 직무 키워드 보조 규칙으로도 IT로 정하지 않는다(bundledEvidence).",
+      "developedOn": "holdout9 mixed 3건, holdout3 오브젠 1건. 앞선 379건에서 main 대비 바뀐 판정 5건(mixed 4·unsure 1, 모두 규칙 IT → 모델 추정), IT 정답 손실 0, 엄격 정밀도 95.6% → 99.1%",
+      "holdout": "holdout10 (seed 1212, 40건, 하드웨어·펌웨어·임베디드·AI 개발·PM 검색어 + 기본 목록 10, 운영 경로 classifyJobKorea)",
+      "result": {
+        "before": {
+          "predictedDev": 11,
+          "tp": 8,
+          "fpNotDev": 1,
+          "fpMixed": 2,
+          "precisionStrict": 0.727
+        },
+        "after": {
+          "predictedDev": 9,
+          "tp": 8,
+          "fpNotDev": 0,
+          "fpMixed": 1,
+          "fn": 4,
+          "precisionStrict": 0.889,
+          "precisionLenient": 1.0,
+          "recall": 0.667
+        }
+      },
+      "verdict": "개선했으나 엄격 95% 미달. 남은 1건은 제목에 하드웨어가 없고 사이트 키워드·스킬(회로설계·PCB·임베디드 하드웨어)에만 신호가 있는 'Embedded System Engineer'(라벨도 경계). 같은 신호로 막으면 회로설계 키워드가 붙은 진짜 펌웨어 공고를 놓쳐 더 조이지 않았다."
     }
   ],
   "finalVersionOnAllSamples": {
@@ -239,7 +269,8 @@
   "families": "IT·개발이면 families ['it']. 비IT 직무군 사전은 후속 단계라 비IT·채용 아님·애매한 공고는 빈 목록(화면 '분류 대기').",
   "knownIssues": [
     "(해결 2026-11-28) 공백 변형 중복 계산.",
-    "하드웨어+펌웨어를 함께 모집하는 공고(mixed)를 IT로 판정한다(holdout9 3건). 알림에 들어갈 수 있다.",
-    "holdout8의 펌웨어 공고 2건은 이제 IT 아님 대신 미분류다(동률). IT로 찾지는 못한다."
+    "(완화 2026-11-29) 하드웨어+펌웨어 동시 모집(mixed): 제목에 하드웨어가 있으면 보류. 제목에 없고 키워드·스킬에만 있으면 아직 IT로 판정한다.",
+    "사람인 태그 사전의 '서비스' 패턴이 'AI서비스개발'을 서비스·외식 직무군으로 매핑한다(holdout10 1건).",
+    "규칙이 보류한 하드웨어 공고에 직무군 추정 모델이 IT를 붙일 수 있다(맞춤 탭 '자동 추정', 알림 제외)."
   ]
 }

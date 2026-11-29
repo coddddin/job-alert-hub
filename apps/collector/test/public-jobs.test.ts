@@ -48,7 +48,7 @@ describe('public job boundary', () => {
   it('classifies /2 rows by rule from signals; without signals only the model estimates', async () => {
     const v2 = { ...item, extractorVersion: 'jobkorea-detail/2', signals: { skills: ['Spring'], duties: null, jobNames: ['서버 개발'] } };
     const result = await publicJobs(batch([v2, { ...item, externalId: '10000002', url: `${item.url.slice(0, -1)}2`, extractorVersion: 'jobkorea-detail/2' }])).collect(noFetch);
-    expect(result.jobs[0]).toMatchObject({ kind: 'development', role: '백엔드', classification: { method: 'rule', version: 'keyword-rules/2' } });
+    expect(result.jobs[0]).toMatchObject({ kind: 'development', role: '백엔드', classification: { method: 'rule', version: 'keyword-rules/3' } });
     // 사이트 키워드가 없으면 규칙은 정하지 못하고, 제목만으로 모델이 추정한다(확정 아님).
     expect(result.jobs[1]).toMatchObject({ kind: 'other', role: '', families: ['it'], classification: { method: 'model', version: 'family-model/1' } });
   });
@@ -97,6 +97,10 @@ describe('classifyJobKorea (keyword rule + site job names)', () => {
     const hw = classifyJobKorea('IoT기기 HW회로설계', s(['HW 회로설계', 'MCU', '임베디드', '회로설계']));
     expect(hw.kind).toBe('other');
     expect(['none', 'model']).toContain(hw.classification.method);
+    // 규칙이 묶음 공고(PM 제목)라 보류한 공고도 사이트 키워드만으로 IT가 되지 않는다.
+    const bundled = classifyJobKorea('PMㆍPL / 모델러 / ETLㆍBIㆍAI 개발자 경력직 채용', s(['PM·PL', '모델러', '빅데이터', '딥러닝', 'SI개발']));
+    expect(bundled.kind).toBe('other');
+    expect(['none', 'model']).toContain(bundled.classification.method);
     const many = classifyJobKorea('아름다운가게 상근활동가 모집', s(['마케팅', '수배송', '생산', '교육', '서빙', '영업관리', '방송']));
     expect(many.families.length).toBeLessThanOrEqual(3);
   });

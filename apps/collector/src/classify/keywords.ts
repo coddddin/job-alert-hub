@@ -34,6 +34,7 @@ const dictionary = {
   negative: compile(rules.negative),
   managerTitle: compile(rules.managerTitle),
   listedNonDev: compile([...rules.negative, ...rules.managerTitle, ...rules.listedNonDev]),
+  hardwareTitle: compile(rules.hardwareTitle),
   roles: Object.entries(rules.roles).map(([role, words]) => ({ role, words: compile(words) })),
 };
 const unless: Readonly<Record<string, readonly string[]>> = rules.negativeUnless;
@@ -100,6 +101,29 @@ export function nonDevelopmentEvidence(title: string, signals: JobSignals | unde
   return signals ? evidence(negativeHits(texts(title, signals))) : [];
 }
 
+/**
+ * 여러 직무를 한 공고에 묶었다는 신호. 개발 신호가 있어도 확정하지 않는다.
+ * - "직무별 상이"·각 부문·공개채용
+ * - 제목이 PM·PO 같은 관리 직무이거나, "개발/사업기획/영업"처럼 비개발 직무를 함께 나열
+ * - 제목이 하드웨어·회로 설계를 함께 말함(예: "회로설계 및 Firmware 개발", "하드웨어 시스템 설계 및 펌웨어").
+ *   펌웨어만 하는 자리인지 회로까지 맡는 자리인지 알 수 없다(holdout9 mixed 3건).
+ */
+function bundledHits(title: string, notSkill: readonly (readonly [Field, string])[]): Hit[] {
+  const varies = find(notSkill, dictionary.varies);
+  if (varies.length) return varies;
+  const managed = find([['title', title]], dictionary.managerTitle);
+  if (managed.length) return managed;
+  const listed = title.split(/[/ㆍ·,]/u).map(part => ['title', part] as const);
+  const listedNonDev = listed.length > 1 ? find(listed, dictionary.listedNonDev) : [];
+  if (listedNonDev.length) return listedNonDev;
+  return find([['title', title]], dictionary.hardwareTitle);
+}
+
+/** 묶음 공고 신호. 규칙이 이것 때문에 보류한 공고는 다른 근거(사이트 직무 키워드)로도 개발로 확정하지 않는다. */
+export function bundledEvidence(title: string, signals: JobSignals | undefined): string[] {
+  return signals ? evidence(bundledHits(title, texts(title, signals).filter(([field]) => field !== 'skill'))) : [];
+}
+
 /** 잡코리아 공고의 제목과 원문 신호로 개발 직무·역할을 정한다. 신호가 없으면 미분류. */
 export function classifyKeywords(title: string, signals: JobSignals | undefined): Classified {
   if (!signals) return UNCLASSIFIED;
@@ -124,14 +148,8 @@ export function classifyKeywords(title: string, signals: JobSignals | undefined)
   if (negative.length === positive.length) return undecided([...positive, ...negative]);
 
   // 3. "직무별 상이"나 각 부문·공개채용처럼 여러 직무를 한 공고에 묶은 경우는 개발 공고로 확정하지 않는다.
-  const varies = find(notSkill, dictionary.varies);
-  if (varies.length) return undecided(varies);
-  // 제목이 PM·PO 같은 관리 직무이거나, "개발/사업기획/영업"처럼 비개발 직무를 함께 나열하면 확정하지 않는다.
-  const managed = find([['title', title]], dictionary.managerTitle);
-  if (managed.length) return undecided(managed);
-  const listed = title.split(/[/ㆍ·,]/u).map(part => ['title', part] as const);
-  const listedNonDev = listed.length > 1 ? find(listed, dictionary.listedNonDev) : [];
-  if (listedNonDev.length) return undecided([...listedNonDev, ...positive]);
+  const bundled = bundledHits(title, notSkill);
+  if (bundled.length) return undecided([...bundled, ...positive]);
 
   // 4. 제목만, 또는 한 필드만으로는 확정하지 않는다. 두 필드 이상이 같은 방향이어야 한다.
   if (new Set(positive.map(hit => hit.field)).size < 2) return undecided(positive);
