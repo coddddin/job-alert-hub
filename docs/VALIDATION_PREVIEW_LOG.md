@@ -517,3 +517,7 @@ IT 관심자에게 맞춤 탭 "확인 필요"와 알림("확인 필요" 표시)�
 ## GitHub Actions 공급망 고정 (2026-12-01)
 
 모든 워크플로의 `uses:`(actions/checkout, pnpm/action-setup, actions/setup-node, actions/setup-python, actions/upload-pages-artifact, actions/deploy-pages, 16곳)를 태그가 가리키는 전체 커밋 해시로 고정하고 옆에 태그 주석을 남겼다. 해시는 공개 저장소의 `git ls-remote --tags`로 확인했고, pnpm/action-setup(annotated tag)만 `^{}`로 커밋 해시를 따라갔다. `.github/dependabot.yml`은 github-actions만 주 1회 감시한다. 워크플로 트리거·권한·단계는 바꾸지 않았고 YAML 파싱으로 문법만 확인했다. 실행 검증(CI 실제 돌림)과 GitHub 측 병합 후 동작은 아직 확인하지 않았다.
+
+## 2026-12-01 개발 의존성 취약점 정리
+
+`pnpm audit`에서 잡힌 개발 의존성 2건을 정리했다. `cross-spawn`(critical, Windows 명령 주입)과 `minimatch`(moderate, ReDoS)는 모두 eslint 경로였다. eslint·typescript-eslint를 같은 메이저 안에서 올려(eslint 10.14.0→10.16.0, typescript-eslint 8.72.1→8.74.0) `minimatch`는 11.0.10으로 해결했고, 상위 패키지가 `cross-spawn ^7.0.6`에 고정돼 있어 루트 `pnpm.overrides`로 `^7.1.0`(→7.1.2)만 지정했다(메이저 8로 올리지 않음). 배포 코드 영향은 없다(`pnpm audit --prod` 0건 유지). 확인: `pnpm audit`·`pnpm audit --prod` 0건, frozen install, build·lint·typecheck·test, `test:coverage`(함수 100%), `check:package`, `node --test tools/public-jobs/*.test.mjs` 모두 통과.
