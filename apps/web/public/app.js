@@ -11,6 +11,7 @@ import { feedPath } from './lib/feed.js';
 import { dueSoon, scrapCalendar } from './lib/scrap-calendar.js';
 import { buildExport, effectiveJob, isDisliked, ISSUE_LABELS, ISSUES, issueUrl, judge, reviewQueue, setFeedback } from './lib/feedback.js';
 import { HOVER_DELAY_MS, keepSelection, PANE_QUERY } from './lib/preview-pane.js';
+import { dashboardSummary, DASH_STATUSES, pushRecent } from './lib/dashboard.js';
 
 const data = await loadJobs({ search: location.search });
 const { jobs, today } = data;
@@ -125,7 +126,7 @@ if (showRaw) document.documentElement.classList.add('show-raw');
 const UNKNOWN = '해석 불가';
 const valueCell = (raw, parsed, cls) => {
   const unknown = parsed === UNKNOWN;
-  return `<td class="${cls}"><span class="parsed${unknown ? ' unknown' : ''}">${unknown ? '확인 필요' : escape(parsed)}</span><span class="raw${unknown ? ' keep' : ''}">“${escape(raw)}”</span></td>`;
+  return `<td class="${cls}"><span class="parsed${unknown ? ' unknown' : ''}" title="${unknown ? '' : escape(parsed)}">${unknown ? '확인 필요' : escape(parsed)}</span><span class="raw${unknown ? ' keep' : ''}">“${escape(raw)}”</span></td>`;
 };
 
 // ---------- 렌더링 ----------
@@ -192,6 +193,7 @@ function render() {
   $('#saved-count').textContent = state.bookmarks.filter(id => jobs.some(job => job.id === id)).length;
   renderScrapAlerts();
   renderFeedbackTools();
+  renderDashboard();
 
   const visible = sortJobs(tab === 'all' ? browse : scoped.filter(x => x.result.status === tab), state.sort,
     ({ job, result }) => ({ days: daysLeft(job), title: job.title, experience: experienceRank(job.parsed.experience),
@@ -477,10 +479,11 @@ $('#job-list').addEventListener('click', event => {
     persist(); render(); return;
   }
   const rowEl = event.target.closest('tr[data-id]');
-  if (wide.matches && rowEl) { selectPreview(rowEl.dataset.id); return; }
+  if (wide.matches && rowEl) { markViewed(rowEl.dataset.id); selectPreview(rowEl.dataset.id); return; }
   const detail = event.target.closest('[data-detail]');
   if (!detail) return;
   const job = jobs.find(value => value.id === detail.dataset.detail);
+  markViewed(job.id);
   $('#dialog-content').innerHTML = detailHtml(job);
   bindDetail($('#dialog-content'), job);
   $('#job-dialog').showModal();
@@ -522,7 +525,8 @@ function refreshFeedbackBars() {
 }
 function giveFeedback(id, field, value) {
   state.feedback = setFeedback(state.feedback, id, field, value);
-  persist(); render(); refreshFeedbackBars();
+  paneFrom = visibleIds; // 👎로 이 공고가 목록에서 빠지면 패널은 그 자리의 다음 공고로 넘어간다
+  persist(); render(); paneFrom = null; refreshFeedbackBars();
   // 직무를 고치면 열려 있는 상세의 '직무' 줄도 바로 바뀐다.
   for (const list of document.querySelectorAll('.facts[data-job]')) list.innerHTML = factRows(jobs.find(job => job.id === list.dataset.job));
   if (!scan) return;
@@ -617,8 +621,10 @@ let previewId = null;
 let previewDismissed = false;
 let paneHtml = '';
 let hoverTimer;
+let paneFrom = null; // 피드백으로 목록이 바뀌기 전의 순서
+let pinned = false; // 대시보드에서 목록 밖 공고를 골랐을 때
 function syncPane() {
-  previewId = keepSelection(previewId, visibleIds, previewDismissed);
+  previewId = pinned && jobs.some(job => job.id === previewId) ? previewId : keepSelection(previewId, visibleIds, previewDismissed, paneFrom);
   const on = wide.matches && !previewDismissed;
   $('#preview-pane').hidden = !on;
   $('#feed-split').classList.toggle('has-pane', on);
@@ -639,8 +645,9 @@ function syncPane() {
   content.dataset.id = job ? job.id : '';
   if (job) { bindDetail(content, job); content.querySelector('.dialog-scroll').scrollTop = keepScroll; }
 }
-function selectPreview(id) {
+function selectPreview(id, { outside = false } = {}) {
   previewDismissed = false;
+  pinned = outside && !visibleIds.includes(id);
   previewId = id;
   syncPane();
 }
@@ -653,6 +660,48 @@ $('#job-list').addEventListener('mouseover', event => {
 $('#job-list').addEventListener('mouseleave', () => clearTimeout(hoverTimer));
 $('#close-pane').addEventListener('click', () => { previewDismissed = true; syncPane(); });
 wide.addEventListener('change', () => { if (wide.matches) $('#job-dialog').close(); previewDismissed = false; render(); });
+
+// ---------- 왼쪽 내 대시보드 (1800px 이상) ----------
+// 숫자·목록은 lib/dashboard.js가 계산하고 여기서는 그리기만 한다. 좁은 화면에서는 CSS가 숨긴다.
+function markViewed(id) {
+  state.recent = pushRecent(state.recent, id);
+  persist();
+  renderDashboard();
+}
+function dashItem(job, left = null) {
+  const hot = left !== null && left <= 1;
+  return `<li><button type="button" class="dash-item" data-dash-job="${escape(job.id)}"><span class="dd${hot ? ' hot' : ''}">${left === null ? '' : ddayLabel(job)}</span><span class="t" title="${escape(job.company)} · ${escape(job.title)}">${escape(job.company)} · ${escape(job.title)}</span></button></li>`;
+}
+function renderDashboard() {
+  const dash = dashboardSummary({ jobs, lastVisit, bookmarks: state.bookmarks, applications: state.applications, recent: state.recent, today });
+  const queue = reviewQueue(jobs, state.feedback, lastVisit);
+  const p = state.profile;
+  const chips = hasProfile()
+    ? [p.families.map(familyLabel).join('·'), CAREER_LABELS[p.career], p.region === 'all' ? '지역 전체' : p.region, REMOTE_LABELS[state.filters.remote] ?? REMOTE_LABELS.any]
+    : [];
+  $('#dashboard').innerHTML = `
+    <section class="dash-sec" aria-labelledby="dash-new"><h3 id="dash-new">오늘의 새 공고</h3>
+      <div class="dash-big" id="dash-new-count">${dash.newCount}<small>건</small></div>
+      ${queue.jobs.length ? '<button type="button" class="dash-btn" id="dash-scan">훑어보고 👍/👎 피드백</button>' : ''}</section>
+    <section class="dash-sec" aria-labelledby="dash-due"><h3 id="dash-due">마감 임박 스크랩${dash.due.total ? ` (${dash.due.total})` : ''}</h3>
+      ${dash.due.jobs.length ? `<ul class="dash-list" id="dash-due-list">${dash.due.jobs.map(job => dashItem(job, daysLeft(job))).join('')}</ul>` : '<p class="dash-empty">3일 안에 마감되는 스크랩이 없어요.</p>'}
+      <button type="button" class="dash-btn" id="dash-ics">캘린더에 추가(.ics)</button></section>
+    <section class="dash-sec" aria-labelledby="dash-apps"><h3 id="dash-apps">지원 현황</h3>
+      <dl class="dash-apps" id="dash-apps-list">${DASH_STATUSES.map(status => `<div><dt>${status}</dt><dd>${dash.applications[status]}</dd></div>`).join('')}</dl></section>
+    <section class="dash-sec" aria-labelledby="dash-profile"><h3 id="dash-profile">내 관심 설정</h3>
+      ${chips.length ? `<ul class="dash-chips">${chips.map(chip => `<li>${escape(chip)}</li>`).join('')}</ul>` : '<p class="dash-empty">아직 설정하지 않았어요.</p>'}
+      <button type="button" class="dash-btn" id="dash-profile-edit">바꾸기</button></section>
+    <section class="dash-sec" aria-labelledby="dash-recent"><h3 id="dash-recent">최근 본 공고</h3>
+      ${dash.recent.length ? `<ul class="dash-list" id="dash-recent-list">${dash.recent.map(job => dashItem(job)).join('')}</ul>` : '<p class="dash-empty">아직 본 공고가 없어요.</p>'}</section>`;
+}
+$('#dashboard').addEventListener('click', event => {
+  const item = event.target.closest('[data-dash-job]');
+  if (item) { markViewed(item.dataset.dashJob); selectPreview(item.dataset.dashJob, { outside: true }); return; }
+  const id = event.target.closest('button')?.id;
+  if (id === 'dash-scan') $('#scan-open').click();
+  else if (id === 'dash-ics') $('#download-ics').click();
+  else if (id === 'dash-profile-edit') openOnboarding();
+});
 
 // ---------- 첫 방문 질문 ----------
 // 음악 앱의 취향 선택처럼, 처음 왔을 때 관심 직무·경력·지역을 묻고 맞춤 탭과 알림의 기준으로 쓴다.
