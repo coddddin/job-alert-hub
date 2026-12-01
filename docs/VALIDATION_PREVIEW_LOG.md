@@ -521,3 +521,7 @@ IT 관심자에게 맞춤 탭 "확인 필요"와 알림("확인 필요" 표시)�
 ## 2026-12-01 개발 의존성 취약점 정리
 
 `pnpm audit`에서 잡힌 개발 의존성 2건을 정리했다. `cross-spawn`(critical, Windows 명령 주입)과 `minimatch`(moderate, ReDoS)는 모두 eslint 경로였다. eslint·typescript-eslint를 같은 메이저 안에서 올려(eslint 10.14.0→10.16.0, typescript-eslint 8.72.1→8.74.0) `minimatch`는 11.0.10으로 해결했고, 상위 패키지가 `cross-spawn ^7.0.6`에 고정돼 있어 루트 `pnpm.overrides`로 `^7.1.0`(→7.1.2)만 지정했다(메이저 8로 올리지 않음). 배포 코드 영향은 없다(`pnpm audit --prod` 0건 유지). 확인: `pnpm audit`·`pnpm audit --prod` 0건, frozen install, build·lint·typecheck·test, `test:coverage`(함수 100%), `check:package`, `node --test tools/public-jobs/*.test.mjs` 모두 통과.
+
+## 2026-12-01 오른쪽 미리보기 패널
+
+폭 1600px 이상에서는 목록 오른쪽에 440px 미리보기 패널을 두고, 행을 누르거나(마우스는 200ms 뒤) 올리면 그 공고 상세를 보여 준다. 1600px 미만은 기존 팝업 그대로다. 상세 HTML은 `detailHtml()` 하나를 팝업·패널이 함께 쓰고, 폭 판정·선택 유지 규칙은 `lib/preview-pane.js`(단위 테스트 포함)로 뺐다. 처음 열면 목록 첫 공고를 보여 주고, 정렬·필터로 선택한 공고가 사라지면 첫 공고로 바꾼다. `verify-front.mjs`의 `previewPane` 단계(1680px 클릭·hover·정렬·닫기, 1280px 팝업 유지)와 1680·1920px 스크린샷으로 확인했다.

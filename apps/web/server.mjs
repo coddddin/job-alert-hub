@@ -29,6 +29,7 @@ export const routes = new Map([
   ['/lib/new-jobs.js', ['lib/new-jobs.js', js]],
   ['/lib/taxonomy.js', ['lib/taxonomy.js', js]],
   ['/lib/feed.js', ['lib/feed.js', js]],
+  ['/lib/preview-pane.js', ['lib/preview-pane.js', js]],
   // `pnpm build`가 만드는 북마클릿. 없으면 404이고 웹은 설치 버튼만 숨긴다.
   ['/lib/bookmarklet.js', ['dist/bookmarklet.js', js]],
   // 수집기(apps/collector)가 만든 실데이터. 아직 수집하지 않았으면 404를 돌려 샘플로 넘어간다.

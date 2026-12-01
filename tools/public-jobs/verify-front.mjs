@@ -138,6 +138,39 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   log.sort = { rows: byTitle.length, header: 'title asc → desc, persisted after reload', mobile: 'sort bar visible, no horizontal scroll' };
 
+  // 2c. 미리보기 패널: 1600px 이상은 행을 누르면 오른쪽 패널에 상세가 뜨고, 그보다 좁으면 팝업을 쓴다.
+  const paneTitle = () => page.locator('#pane-content h2').textContent();
+  const selectedTitle = () => page.locator('#job-list tr.selected .job-title').textContent();
+  await page.click('#job-list .job-title >> nth=0');
+  assert.equal(await page.locator('#job-dialog').evaluate(dialog => dialog.open), true); // 1280px: 팝업
+  assert.equal(await page.locator('#preview-pane').isHidden(), true);
+  await page.click('#close-dialog');
+  await page.setViewportSize({ width: 1680, height: 1000 });
+  assert.equal(await page.locator('#preview-pane').isVisible(), true);
+  assert.equal(await paneTitle(), await selectedTitle()); // 처음에는 첫 공고
+  assert.equal(await page.locator('#job-list tr.selected').count(), 1);
+  const firstTitle = await paneTitle();
+  await page.click('#job-list tr >> nth=3 >> .cell-exp');
+  const clickedTitle = await page.locator('#job-list tr >> nth=3 >> .job-title').textContent();
+  assert.equal(await paneTitle(), clickedTitle);
+  assert.equal(await page.locator('#job-list tr >> nth=3 >> .job-title').getAttribute('aria-current'), 'true');
+  assert.equal(await page.locator('#job-dialog').evaluate(dialog => dialog.open), false);
+  await page.hover('#job-list tr >> nth=5 >> .cell-loc'); // 마우스 올리기는 짧은 지연 뒤에 바뀐다
+  const hoveredTitle = await page.locator('#job-list tr >> nth=5 >> .job-title').textContent();
+  await page.waitForFunction(title => document.querySelector('#pane-content h2')?.textContent === title, hoveredTitle);
+  assert.ok(new Set([firstTitle, clickedTitle, hoveredTitle]).size >= 2);
+  await shot(page, '2c-preview-1680');
+  await page.click('th [data-sort="title"]'); // 정렬해도 패널에는 그 공고(또는 첫 공고)가 남는다
+  assert.equal(await page.locator('#job-list tr.selected').count(), 1);
+  assert.equal(await paneTitle(), await selectedTitle());
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await shot(page, '2c-preview-1920');
+  await page.click('#close-pane');
+  assert.equal(await page.locator('#preview-pane').isHidden(), true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await page.locator('#preview-pane').isHidden(), true);
+  log.previewPane = { wide: '1680px 행 클릭·마우스 올리기 → 패널 제목 일치, aria-current', narrow: '1280px 팝업 유지', closeButton: true };
+
   // 2c. 새 공고 표시: 첫 방문엔 NEW가 없고, 다음 방문부터 지난 방문 이후 firstSeenAt인 공고에만 배지·토글이 나온다.
   {
     const { mkdtemp, writeFile } = await import('node:fs/promises');
