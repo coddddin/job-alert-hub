@@ -513,3 +513,7 @@ IT 관심자에게 맞춤 탭 "확인 필요"와 알림("확인 필요" 표시)�
 ## 2026-12-01 스크랩 마감 알림
 
 스크랩한 공고의 마감일을 `.ics`(종일 일정, 마감 3일 전·1일 전 09:00 알림)로 내려받는 버튼과, 스크랩 중 D-3 이내 공고를 알리는 상단 안내를 추가했다. 서버·외부 발송 없이 브라우저에서 만들고 알림은 캘린더 앱이 울린다. 실스냅샷(2258건)으로 `verify-front.mjs`의 `scrapCalendar` 단계를 통과했다: 스크랩 3건(마감 임박 1·상시 1) 중 상시는 빠지고 VEVENT 2건·VALARM 4건, Blob 다운로드가 CSP 위반 없이 동작해 CSP는 바꾸지 않았고, 안내를 닫으면 새로고침 후에도 그날은 숨겨지며 375px에서 가로 스크롤이 없다. 캘린더 앱마다 종일 일정 알림 처리는 다를 수 있어 실기기 확인은 남아 있다.
+
+## 2026-12-01 개발 의존성 취약점 정리
+
+`pnpm audit`에서 잡힌 개발 의존성 2건을 정리했다. `cross-spawn`(critical, Windows 명령 주입)과 `minimatch`(moderate, ReDoS)는 모두 eslint 경로였다. eslint·typescript-eslint를 같은 메이저 안에서 올려(eslint 10.14.0→10.16.0, typescript-eslint 8.72.1→8.74.0) `minimatch`는 11.0.10으로 해결했고, 상위 패키지가 `cross-spawn ^7.0.6`에 고정돼 있어 루트 `pnpm.overrides`로 `^7.1.0`(→7.1.2)만 지정했다(메이저 8로 올리지 않음). 배포 코드 영향은 없다(`pnpm audit --prod` 0건 유지). 확인: `pnpm audit`·`pnpm audit --prod` 0건, frozen install, build·lint·typecheck·test, `test:coverage`(함수 100%), `check:package`, `node --test tools/public-jobs/*.test.mjs` 모두 통과.
