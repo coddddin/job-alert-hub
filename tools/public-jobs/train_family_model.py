@@ -4,10 +4,13 @@
     python tools/public-jobs/train_family_model.py \
       --snapshot .scrapling-local/train-src.json [--snapshot more.json] \
       [--holdout .scrapling-local/model/holdout.jsonl] \
+      [--feedback .scrapling-local/feedback.json] \
       --out apps/collector/src/classify/family-model.v1.json
 
 - 입력은 배포 스냅샷(v1)이다. 학습 데이터와 원문은 커밋하지 않는다(.scrapling-local).
 - 잡코리아 공고는 평가 대상이라 학습에 쓰지 않는다. --holdout(회사·제목 JSONL)과 겹치는 공고도 뺀다.
+- --feedback(feedback.mjs의 집계 파일): 소유자가 직무를 고친 공고를 그 직무군으로 학습에 넣는다(출처 무관).
+  스냅샷에 있는 공고만 쓰고, 평가셋(--holdout)과 겹치거나 비채용으로 표시된 공고는 뺀다. 실행은 수동이다.
 - ALIO는 꼬리표가 NCS 분류명 자체라 제목만 쓴다(정답 누설 방지).
 - 특징: 제목 + 꼬리표의 글자 n-gram(char_wb 2~4) TF-IDF. 모델: 직무군마다 로지스틱 회귀(다중 라벨).
 - 내보내기 형식은 수집기 추론 코드와 짝이다. 바꾸면 model.ts와 테스트를 함께 바꾼다.
@@ -37,7 +40,29 @@ def norm(value):
     return re.sub('주식회사|유한회사', '', value).lower()
 
 
-def load_rows(snapshots, holdout):
+FAMILY_IDS = {  # apps/collector/src/classify/taxonomy.ts FAMILY_IDS와 같아야 한다
+    'it', 'office', 'finance', 'marketing', 'sales', 'design', 'media', 'research',
+    'production', 'logistics', 'construction', 'medical', 'education', 'service', 'public', 'etc',
+}
+FEEDBACK_ID = re.compile(r'^(alio|jobkorea|saramin):\d{1,20}$')
+
+
+def load_feedback(data):
+    """집계 파일 → {공고 id: 직무군}. 형식이 틀린 항목은 버린다(파일은 검증된 출력이지만 다시 확인한다)."""
+    if not isinstance(data, dict) or data.get('version') != 1 or data.get('kind') != 'job-alert-feedback-aggregate':
+        return {}
+    fixes = {}
+    for item in data.get('items') or []:
+        if not isinstance(item, dict):
+            continue
+        job_id, family = item.get('id'), item.get('family')
+        if isinstance(job_id, str) and FEEDBACK_ID.match(job_id) and family in FAMILY_IDS:
+            fixes[job_id] = family
+    return fixes
+
+
+def load_rows(snapshots, holdout, fixes=None):
+    fixes = fixes or {}
     blocked_pairs = {norm(h.get('company')) + '|' + norm(h.get('title')) for h in holdout}
     blocked_titles = {norm(h.get('title')) for h in holdout}
     by_id = {}
@@ -48,13 +73,15 @@ def load_rows(snapshots, holdout):
     rows = []
     for job in by_id.values():
         source = job['id'].split(':')[0]
-        if source not in ('saramin', 'alio'):
+        fixed = fixes.get(job['id'])
+        if source not in ('saramin', 'alio') and not fixed:
             continue
-        if (job.get('classification') or {}).get('nonHiring') or not job.get('families'):
+        if (job.get('classification') or {}).get('nonHiring') or not (fixed or job.get('families')):
             continue
         if norm(job['company']) + '|' + norm(job['title']) in blocked_pairs or norm(job['title']) in blocked_titles:
             continue
-        rows.append({'title': job['title'], 'tags': [] if source == 'alio' else job.get('tags') or [], 'families': job['families']})
+        families = [fixed] if fixed else job['families']
+        rows.append({'title': job['title'], 'tags': [] if source == 'alio' else job.get('tags') or [], 'families': families})
     return rows
 
 
@@ -93,13 +120,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--snapshot', action='append', required=True)
     parser.add_argument('--holdout')
+    parser.add_argument('--feedback')
     parser.add_argument('--out', required=True)
     args = parser.parse_args()
     holdout = []
     if args.holdout:
         with open(args.holdout, encoding='utf-8') as file:
             holdout = [json.loads(line) for line in file if line.strip()]
-    rows = load_rows(args.snapshot, holdout)
+    fixes = {}
+    if args.feedback:
+        with open(args.feedback, encoding='utf-8') as file:
+            fixes = load_feedback(json.load(file))
+    rows = load_rows(args.snapshot, holdout, fixes)
     vec, mlb, model, size = train(rows)
     data = export(vec, mlb, model)
     with open(args.out, 'w', encoding='utf-8') as file:

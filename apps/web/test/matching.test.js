@@ -105,6 +105,17 @@ test('직무를 확정 못 한 IT 후보는 IT 관심자에게 확인 필요로 
   assert.equal(matchJob(elsewhere, { ...base, families: ['medical'] }).status, 'exclude');
 });
 
+test('사용자가 고친 직무(method user)는 확정 분류다: 맞춤 일치·알림 포함, 비채용 표시는 제외', () => {
+  const base = { ...defaults, family: 'mine', families: ['office'], career: 'any', region: 'all' };
+  const model = { method: 'model', version: 'family-model/1', evidence: ['개발'], confidence: 0.9 };
+  const fixed = { ...jobs[0], id: 'saramin:5', families: ['office'], classification: { method: 'user', version: 'feedback/1', evidence: ['사용자 수정'], previous: model } };
+  assert.equal(matchJob(fixed, base).status, 'match');
+  assert.deepEqual(notificationCandidates([fixed], base).map(job => job.id), ['saramin:5']);
+  assert.equal(matchJob(fixed, { ...base, families: ['it'] }).status, 'exclude'); // 원래 추정(IT)은 더 쓰지 않는다
+  const notHiring = { ...fixed, classification: { ...fixed.classification, nonHiring: true } };
+  assert.equal(matchJob(notHiring, base).status, 'exclude');
+});
+
 const withLocation = raw => normalizeJob({ ...jobs[0], raw: { ...jobs[0].raw, location: raw } }, '2026-11-29');
 test('근무 형태 필터: 재택 가능은 전면+병행, 전면 재택은 전면만, 기본은 전체', () => {
   const full = withLocation('재택근무'), partial = withLocation('서울 강남구 (재택 병행)'), office = withLocation('서울 강남구');
