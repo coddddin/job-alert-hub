@@ -16,7 +16,7 @@ import { createServer } from '../../apps/web/server.mjs';
 import { normalizeJob } from '../../apps/web/lib/normalize-job.js';
 import { cleanCompanyName } from '../../apps/web/lib/company-links.js';
 import { defaults, matchesCatalogFilters, matchJob, notificationCandidates } from '../../apps/web/lib/matching.js';
-import { initialState } from '../../apps/web/lib/state.js';
+import { initialState, storageKey } from '../../apps/web/lib/state.js';
 import { FAMILIES } from '../../apps/web/lib/taxonomy.js';
 
 const { values } = parseArgs({ options: { combined: { type: 'string' }, base: { type: 'string' }, shots: { type: 'string' } } });
@@ -231,6 +231,54 @@ try {
   assert.equal(await page.textContent('#saved-count'), '1');
   assert.ok(await page.locator(`[data-detail="${target.id}"]`).isVisible());
   log.scrap = { id: target.id, savedCount: 1, persistedAfterReload: true };
+
+  // 5b. 스크랩 마감 알림: 마감 임박 안내(닫으면 그날은 숨김)와 캘린더(.ics) 내려받기. 실제 브라우저라 CSP에 막히는지도 함께 본다.
+  const dayDiff = job => Math.round((Date.parse(job.deadline) - Date.parse(snapshot.today)) / 86_400_000);
+  const soonJob = normalized.find(job => job.deadline && !job.closed && dayDiff(job) >= 0 && dayDiff(job) <= 3);
+  const rollingJob = normalized.find(job => !job.deadline && !job.closed);
+  assert.ok(soonJob && rollingJob, 'snapshot needs a D-3 job and a rolling job');
+  const setBookmarks = (ids, dismissed) => page.evaluate(([key, ids, dismissed]) => {
+    const saved = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...saved, bookmarks: ids, soonDismissed: dismissed }));
+  }, [storageKey, ids, dismissed]);
+  const cspViolations = [];
+  page.on('console', message => { if (/Content Security Policy/i.test(message.text())) cspViolations.push(message.text()); });
+  await setBookmarks([target.id, soonJob.id, rollingJob.id], null);
+  await page.reload();
+  await page.waitForSelector('#job-list tr');
+  const soonCount = normalized.filter(job => [target.id, soonJob.id, rollingJob.id].includes(job.id) && job.deadline && !job.closed && dayDiff(job) >= 0 && dayDiff(job) <= 3).length;
+  assert.equal(await page.locator('#soon-bar').isVisible(), true);
+  assert.equal((await page.textContent('#soon-text')).trim(), `스크랩한 공고 ${soonCount}건이 3일 안에 마감돼요`);
+  await shot(page, '5b-soon-bar');
+  await page.setViewportSize({ width: 375, height: 800 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await page.click('#soon-go');
+  assert.equal(await page.locator('#soon-bar').isVisible(), false);
+  assert.equal(await page.locator('#download-ics').isVisible(), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await shot(page, '5b-saved-mobile');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download-ics')]);
+  assert.equal(download.suggestedFilename(), 'job-alert-scraps.ics');
+  const ics = await readFile(await download.path(), 'utf8');
+  const events = (ics.match(/BEGIN:VEVENT/g) ?? []).length;
+  const expectedEvents = [target, soonJob].filter(job => normalized.find(n => n.id === job.id)?.deadline && !normalized.find(n => n.id === job.id).closed).length;
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.includes('BEGIN:VALARM') && ics.includes('TRIGGER:-P2DT15H') && ics.includes('TRIGGER:-PT15H'));
+  assert.equal(events, expectedEvents);
+  assert.ok(ics.includes(`UID:${soonJob.id}@job-alert-hub`) && !ics.includes(`UID:${rollingJob.id}@`));
+  assert.ok(/마감일 없는 \d+건은 빠져요/.test(await page.textContent('#ics-note')));
+  // 닫으면 그날은 새로고침해도 다시 보이지 않는다.
+  await page.click('[data-view="feed"]');
+  assert.equal(await page.locator('#soon-bar').isVisible(), true);
+  await page.click('#soon-close');
+  await page.reload();
+  await page.waitForSelector('#job-list tr');
+  assert.equal(await page.locator('#soon-bar').isVisible(), false);
+  assert.deepEqual(cspViolations, []);
+  await setBookmarks([target.id], null);
+  await page.reload();
+  await page.waitForSelector('#job-list tr');
+  log.scrapCalendar = { soonBanner: `${soonCount}건`, dismissedStaysHidden: true, download: 'job-alert-scraps.ics', events, valarms: (ics.match(/BEGIN:VALARM/g) ?? []).length, rollingExcluded: true, cspViolations: 0, mobile: 'no horizontal scroll' };
 
   // 6. Personal tab and alerts with the same first-visit answers as ALIO-only: ALIO results are unchanged,
   //    private jobs enter only as the same library rules say, and JobKorea rows are always rule-classified IT.

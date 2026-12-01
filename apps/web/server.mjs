@@ -23,6 +23,7 @@ export const routes = new Map([
   ['/data/jobs.js', ['data/jobs.js', js]],
   ['/lib/load-jobs.js', ['lib/load-jobs.js', js]],
   ['/lib/calendar.js', ['lib/calendar.js', js]],
+  ['/lib/scrap-calendar.js', ['lib/scrap-calendar.js', js]],
   ['/lib/site-links.js', ['lib/site-links.js', js]],
   ['/lib/company-links.js', ['lib/company-links.js', js]],
   ['/lib/new-jobs.js', ['lib/new-jobs.js', js]],

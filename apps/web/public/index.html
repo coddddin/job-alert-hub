@@ -24,6 +24,12 @@
       </nav>
     </header>
 
+    <div class="soon-bar" id="soon-bar" role="status" hidden>
+      <p id="soon-text"></p>
+      <button type="button" class="text-button" id="soon-go">스크랩 보기</button>
+      <button type="button" class="text-button" id="soon-close" aria-label="오늘은 그만 보기">닫기</button>
+    </div>
+
     <main id="main">
       <section id="feed-view">
         <div class="headline">
@@ -66,6 +72,11 @@
 
         <div class="new-bar" id="new-bar" hidden>
           <button type="button" id="new-toggle" aria-pressed="false">지난 방문 이후 새 공고 <span id="new-count">0</span>건</button>
+        </div>
+
+        <div class="saved-tools" id="saved-tools" hidden>
+          <button type="button" class="button" id="download-ics">캘린더에 마감 알림 추가(.ics)</button>
+          <p class="muted small" id="ics-note">마감 3일 전·1일 전 오전 9시에 캘린더 앱이 알려 줘요. 받은 파일을 열어 캘린더에 추가하세요.</p>
         </div>
 
         <!-- 좁은 화면은 표 머리글이 숨겨지므로 같은 정렬 항목을 버튼 줄로 보인다. -->
