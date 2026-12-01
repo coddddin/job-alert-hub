@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { buildFeeds, FEED_PATHS } from './lib/feed.js';
 
 export const root = path.dirname(fileURLToPath(import.meta.url));
 // 워크스페이스 패키지의 빌드 결과물 위치. `pnpm build`로 먼저 만들어 둬야 한다.
@@ -27,6 +28,7 @@ export const routes = new Map([
   ['/lib/company-links.js', ['lib/company-links.js', js]],
   ['/lib/new-jobs.js', ['lib/new-jobs.js', js]],
   ['/lib/taxonomy.js', ['lib/taxonomy.js', js]],
+  ['/lib/feed.js', ['lib/feed.js', js]],
   // `pnpm build`가 만드는 북마클릿. 없으면 404이고 웹은 설치 버튼만 숨긴다.
   ['/lib/bookmarklet.js', ['dist/bookmarklet.js', js]],
   // 수집기(apps/collector)가 만든 실데이터. 아직 수집하지 않았으면 404를 돌려 샘플로 넘어간다.
@@ -62,7 +64,19 @@ export function createServer({ previewSnapshot = null, snapshot = null } = {}) {
     if (!['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return;
     }
-    const route = activeRoutes.get(new URL(req.url, 'http://localhost').pathname);
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    const route = activeRoutes.get(pathname);
+    if (!route && FEED_PATHS.has(pathname)) {
+      // 직무별 새 공고 피드는 파일이 아니라 지금 서빙하는 스냅샷에서 만든다(정적 빌드와 같은 함수).
+      try {
+        const snapshotRoute = activeRoutes.get('/data/live/snapshot.json');
+        const snapshot = await readFile(path.isAbsolute(snapshotRoute[0]) ? snapshotRoute[0] : path.join(root, snapshotRoute[0]), 'utf8').then(JSON.parse, () => null);
+        const body = buildFeeds(snapshot).get(pathname);
+        res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        res.end(req.method === 'HEAD' ? undefined : body);
+      } catch { res.writeHead(500).end('Unable to load feed'); }
+      return;
+    }
     if (!route) { res.writeHead(404).end('Not found'); return; }
     try {
       const body = await readFile(path.isAbsolute(route[0]) ? route[0] : path.join(root, route[0]));

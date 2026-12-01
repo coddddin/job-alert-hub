@@ -7,6 +7,7 @@ import { experienceRank, nextSort, sortJobs, STATUS_RANK } from './lib/sort.js';
 import { siteLinks } from './lib/site-links.js';
 import { companyLinks } from './lib/company-links.js';
 import { countNew, isNewJob, nextVisit } from './lib/new-jobs.js';
+import { feedPath } from './lib/feed.js';
 import { dueSoon, scrapCalendar } from './lib/scrap-calendar.js';
 
 const data = await loadJobs({ search: location.search });
@@ -337,7 +338,25 @@ function preview() {
   $('#alert-preview').innerHTML = matches.length
     ? matches.map(job => `<li>${matchJob(job, readForm(form)).candidate ? '<span class="tag review">확인 필요</span> ' : ''}${escape(job.title)}<small>${escape(job.company)} · ${ddayLabel(job)} · ${escape(describeLocation(job.parsed.location))}</small></li>`).join('')
     : '<li class="muted">조건에 맞는 샘플 공고가 없어요.</li>';
+  renderRss(readForm(form));
 }
+// ---------- RSS 피드 주소 (직무군 × 경력, 빌드 때 만든 정적 파일) ----------
+// 경력 '경력'은 신입 제한이 없는 전체 피드를 쓴다. 지역·검색어·세부 직무는 피드에 반영되지 않는다.
+function renderRss(filters) {
+  const ids = filters.family === 'mine' ? filters.families : filters.family === 'all' ? FAMILIES.map(family => family.id) : [filters.family];
+  const career = filters.career === 'new' ? 'new' : 'any';
+  const items = ids.map(id => {
+    const url = new URL(`.${feedPath(id, career)}`, document.baseURI).href;
+    return `<li><span>${escape(familyLabel(id))}</span><input readonly value="${escape(url)}" aria-label="${escape(familyLabel(id))} RSS 주소"><button type="button" class="button" data-copy="${escape(url)}">복사</button></li>`;
+  });
+  $('#rss-list').innerHTML = items.length ? items.join('') : '<li class="muted">관심 직무를 고르면 RSS 주소가 보여요.</li>';
+}
+$('#rss-list').addEventListener('click', async event => {
+  const button = event.target.closest('[data-copy]');
+  if (!button) return;
+  try { await navigator.clipboard.writeText(button.dataset.copy); toast('RSS 주소를 복사했어요.'); }
+  catch { button.previousElementSibling.select(); toast('복사하지 못했어요. 주소를 길게 눌러 직접 복사해 주세요.'); }
+});
 /** 지원 버튼은 공고 상세(공고문·접수 안내)로, 기관 채용 페이지는 보조 링크로 둔다. */
 function applyLinks(job) {
   const primary = job.applyUrl ?? job.url ?? null;
