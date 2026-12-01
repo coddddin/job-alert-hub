@@ -88,6 +88,7 @@
           <button type="button" data-sort="location" data-label="근무지">근무지</button>
           <button type="button" data-sort="status" data-label="판정">판정</button>
         </div>
+        <div id="feed-split" class="feed-split">
         <table class="jobs">
           <caption class="sr-only">공고 목록. 각 공고의 원문 표기와 해석 결과를 함께 보여줍니다.</caption>
           <thead>
@@ -102,6 +103,11 @@
           </thead>
           <tbody id="job-list"></tbody>
         </table>
+        <aside id="preview-pane" class="preview-pane" aria-label="공고 미리보기" hidden>
+          <div class="pane-bar"><span class="eyebrow">미리보기</span><button type="button" id="close-pane" class="pane-close" aria-label="미리보기 닫기"><span aria-hidden="true">×</span></button></div>
+          <div id="pane-content" aria-live="polite"></div>
+        </aside>
+        </div>
         <p class="footnote" id="footnote"></p>
       </section>
 
