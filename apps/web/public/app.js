@@ -9,6 +9,7 @@ import { companyLinks } from './lib/company-links.js';
 import { countNew, isNewJob, nextVisit } from './lib/new-jobs.js';
 import { feedPath } from './lib/feed.js';
 import { dueSoon, scrapCalendar } from './lib/scrap-calendar.js';
+import { HOVER_DELAY_MS, keepSelection, PANE_QUERY } from './lib/preview-pane.js';
 
 const data = await loadJobs({ search: location.search });
 const { jobs, today } = data;
@@ -130,7 +131,7 @@ const valueCell = (raw, parsed, cls) => {
 function row(job, result) {
   const saved = state.bookmarks.includes(job.id);
   const calm = daysLeft(job) === null || result.status === 'exclude';
-  return `<tr class="${result.status}">
+  return `<tr class="${result.status}" data-id="${escape(job.id)}">
     <td class="cell-dday"><span class="dday${calm ? ' calm' : ''}">${ddayLabel(job)}</span></td>
     <td class="cell-title"><div class="title-row">${live ? sourceBadge(job) : ''}<button class="job-title" data-detail="${escape(job.id)}">${escape(job.title)}</button>${isNewJob(job, lastVisit) ? '<span class="new-badge">NEW</span>' : ''}<button class="save" data-save="${escape(job.id)}" aria-pressed="${saved}" aria-label="${escape(job.company)} 스크랩">${saved ? '◆' : '◇'}</button></div><span class="sub">${[job.company, job.role, job.skills.join(', '), state.applications[job.id]].filter(Boolean).map(escape).join(' · ')}</span></td>
     ${valueCell(job.raw.experience, describeExperience(job.parsed.experience), 'cell-exp')}
@@ -195,6 +196,8 @@ function render() {
   $('#job-list').innerHTML = visible.length
     ? visible.map(x => row(x.job, x.result)).join('')
     : `<tr class="empty"><td colspan="6">${view === 'saved' ? '이 탭에 해당하는 스크랩 공고가 없어요.' : '이 탭에 해당하는 공고가 없어요. 필터를 바꾸거나 위 사이트에서 같은 조건으로 찾아보세요.'}</td></tr>`;
+  visibleIds = visible.map(x => x.job.id);
+  syncPane();
   renderSiteLinks();
   $('#footnote').textContent = `* 원문 표기는 kr-job-parser로 해석합니다. 해석하지 못한 항목은 버리지 않고 확인 필요로 남깁니다. 해석률은 ${live ? '수집한' : '샘플'} ${jobs.length}건의 경력·근무지·마감 ${rate.total}개 항목 중 '해석 불가'가 아닌 비율이며, 정답과 맞는지(정확도)를 잰 값은 아닙니다. 다른 사이트 링크는 그 사이트의 검색 주소로 이동만 시키며, ≈ 표시는 그 사이트 분류가 더 넓어 조건이 일부 넓게 걸린다는 뜻입니다(링크에 마우스를 올리면 자세히).`;
   $('#colophon-note').textContent = live
@@ -463,17 +466,74 @@ $('#job-list').addEventListener('click', event => {
     state.bookmarks = state.bookmarks.includes(id) ? state.bookmarks.filter(value => value !== id) : [...state.bookmarks, id];
     persist(); render(); return;
   }
+  const rowEl = event.target.closest('tr[data-id]');
+  if (wide.matches && rowEl) { selectPreview(rowEl.dataset.id); return; }
   const detail = event.target.closest('[data-detail]');
   if (!detail) return;
   const job = jobs.find(value => value.id === detail.dataset.detail);
+  $('#dialog-content').innerHTML = detailHtml(job);
+  bindDetail($('#dialog-content'), job);
+  $('#job-dialog').showModal();
+});
+/** 상세 화면 HTML 하나를 팝업과 미리보기 패널이 함께 쓴다. 상세에 무언가 추가하려면 여기에 넣는다. */
+function detailHtml(job) {
   const head = `<span class="eyebrow">${live ? `${sourceBadge(job)} ${escape(sourceName(job))}` : 'FICTIONAL JOB · 샘플 공고'}</span><h2>${escape(job.title)}</h2><p class="muted">${[job.company, job.employment].filter(Boolean).map(escape).join(' · ')}</p>`;
   const body = `${facts(job)}<p class="muted small">${escape(matchJob(job, state.filters).reason)}</p><label>내 지원 상태<select id="application-status">${['검토 중', '지원 예정', '지원 완료', '합격', '불합격', '지원 철회'].map(status => `<option${(state.applications[job.id] || '검토 중') === status ? ' selected' : ''}>${status}</option>`).join('')}</select></label>`;
   // 내용은 스크롤되고, 지원 버튼은 아래에 고정해 언제든 누를 수 있게 한다.
-  $('#dialog-content').innerHTML = `<div class="dialog-scroll">${head}${body}</div>${applyBlock(job)}`;
-  $('#application-status').addEventListener('change', event => { state.applications[job.id] = event.target.value; persist(); render(); });
-  $('#job-dialog').showModal();
-});
+  return `<div class="dialog-scroll">${head}${body}</div>${applyBlock(job)}`;
+}
+/** detailHtml로 채운 영역(root)의 버튼·입력에 동작을 붙인다. */
+function bindDetail(root, job) {
+  root.querySelector('#application-status').addEventListener('change', event => { state.applications[job.id] = event.target.value; persist(); render(); });
+}
+// 닫으면 내용을 비운다(패널과 같은 id가 겹치지 않게).
+$('#job-dialog').addEventListener('close', () => { $('#dialog-content').innerHTML = ''; });
 $('#close-dialog').addEventListener('click', () => $('#job-dialog').close());
+
+// ---------- 오른쪽 미리보기 패널 (넓은 화면) ----------
+// 1600px 이상에서만 쓰고, 그보다 좁으면 위의 상세 팝업을 그대로 쓴다. 처음에는 목록 첫 공고를 보여 준다.
+const wide = matchMedia(PANE_QUERY);
+let visibleIds = [];
+let previewId = null;
+let previewDismissed = false;
+let paneHtml = '';
+let hoverTimer;
+function syncPane() {
+  previewId = keepSelection(previewId, visibleIds, previewDismissed);
+  const on = wide.matches && !previewDismissed;
+  $('#preview-pane').hidden = !on;
+  $('#feed-split').classList.toggle('has-pane', on);
+  for (const tr of document.querySelectorAll('#job-list tr[data-id]')) {
+    const selected = on && tr.dataset.id === previewId;
+    tr.classList.toggle('selected', selected);
+    const title = tr.querySelector('.job-title');
+    if (selected) title.setAttribute('aria-current', 'true'); else title.removeAttribute('aria-current');
+    title.setAttribute('aria-controls', 'preview-pane');
+  }
+  const content = $('#pane-content');
+  const job = on && jobs.find(value => value.id === previewId);
+  const html = !on ? '' : job ? detailHtml(job) : '<p class="pane-empty">공고를 고르면 여기에 상세가 보여요.</p>';
+  if (html === paneHtml) return;
+  const keepScroll = job && content.dataset.id === job.id ? content.querySelector('.dialog-scroll').scrollTop : 0;
+  paneHtml = html;
+  content.innerHTML = html;
+  content.dataset.id = job ? job.id : '';
+  if (job) { bindDetail(content, job); content.querySelector('.dialog-scroll').scrollTop = keepScroll; }
+}
+function selectPreview(id) {
+  previewDismissed = false;
+  previewId = id;
+  syncPane();
+}
+$('#job-list').addEventListener('mouseover', event => {
+  clearTimeout(hoverTimer);
+  const tr = event.target.closest('tr[data-id]');
+  if (!wide.matches || previewDismissed || !tr || tr.dataset.id === previewId) return;
+  hoverTimer = setTimeout(() => selectPreview(tr.dataset.id), HOVER_DELAY_MS);
+});
+$('#job-list').addEventListener('mouseleave', () => clearTimeout(hoverTimer));
+$('#close-pane').addEventListener('click', () => { previewDismissed = true; syncPane(); });
+wide.addEventListener('change', () => { if (wide.matches) $('#job-dialog').close(); previewDismissed = false; render(); });
 
 // ---------- 첫 방문 질문 ----------
 // 음악 앱의 취향 선택처럼, 처음 왔을 때 관심 직무·경력·지역을 묻고 맞춤 탭과 알림의 기준으로 쓴다.
