@@ -9,6 +9,7 @@ import { companyLinks } from './lib/company-links.js';
 import { countNew, isNewJob, nextVisit } from './lib/new-jobs.js';
 import { feedPath } from './lib/feed.js';
 import { dueSoon, scrapCalendar } from './lib/scrap-calendar.js';
+import { buildExport, effectiveJob, isDisliked, ISSUE_LABELS, ISSUES, issueUrl, judge, reviewQueue, setFeedback } from './lib/feedback.js';
 import { HOVER_DELAY_MS, keepSelection, PANE_QUERY } from './lib/preview-pane.js';
 
 const data = await loadJobs({ search: location.search });
@@ -131,9 +132,10 @@ const valueCell = (raw, parsed, cls) => {
 function row(job, result) {
   const saved = state.bookmarks.includes(job.id);
   const calm = daysLeft(job) === null || result.status === 'exclude';
+  const fb = state.feedback[job.id] ?? {};
   return `<tr class="${result.status}" data-id="${escape(job.id)}">
     <td class="cell-dday"><span class="dday${calm ? ' calm' : ''}">${ddayLabel(job)}</span></td>
-    <td class="cell-title"><div class="title-row">${live ? sourceBadge(job) : ''}<button class="job-title" data-detail="${escape(job.id)}">${escape(job.title)}</button>${isNewJob(job, lastVisit) ? '<span class="new-badge">NEW</span>' : ''}<button class="save" data-save="${escape(job.id)}" aria-pressed="${saved}" aria-label="${escape(job.company)} 스크랩">${saved ? '◆' : '◇'}</button></div><span class="sub">${[job.company, job.role, job.skills.join(', '), state.applications[job.id]].filter(Boolean).map(escape).join(' · ')}</span></td>
+    <td class="cell-title"><div class="title-row">${live ? sourceBadge(job) : ''}<button class="job-title" data-detail="${escape(job.id)}">${escape(job.title)}</button>${isNewJob(job, lastVisit) ? '<span class="new-badge">NEW</span>' : ''}${feedbackMarks(fb)}<button class="save" data-save="${escape(job.id)}" aria-pressed="${saved}" aria-label="${escape(job.company)} 스크랩">${saved ? '◆' : '◇'}</button></div><span class="sub">${[job.company, fb.family ? `${familyLabel(fb.family)} (내가 수정)` : job.role, job.skills.join(', '), state.applications[job.id]].filter(Boolean).map(escape).join(' · ')}</span></td>
     ${valueCell(job.raw.experience, describeExperience(job.parsed.experience), 'cell-exp')}
     ${valueCell(job.raw.location, describeLocation(job.parsed.location), 'cell-loc')}
     ${valueCell(job.raw.deadline, describeDeadline(job.parsed.deadline), 'cell-ddl')}
@@ -148,13 +150,14 @@ function focusLabel() {
 }
 
 function render() {
-  const results = jobs.map(job => ({ job, result: matchJob(job, state.filters) }));
+  const results = jobs.map(job => ({ job, result: judge(job, state.filters, state.feedback[job.id]) }));
   const source = $('#filter-source').value;
   const scoped = results.filter(({ job }) =>
     (source === 'all' || sourceKey(job) === source) &&
     (view !== 'saved' || state.bookmarks.includes(job.id)) &&
+    (state.showDisliked || !isDisliked(state.feedback[job.id])) &&
     (!onlyNew || isNewJob(job, lastVisit)));
-  const browse = scoped.filter(({ job }) => matchesCatalogFilters(job, state.filters));
+  const browse = scoped.filter(({ job }) => matchesCatalogFilters(effectiveJob(job, state.feedback[job.id]), state.filters));
   const count = status => scoped.filter(x => x.result.status === status).length;
   const match = count('match');
   const soon = scoped.filter(x => x.result.status === 'match' && daysLeft(x.job) !== null && daysLeft(x.job) <= 7).length;
@@ -188,6 +191,7 @@ function render() {
   $('#new-toggle').setAttribute('aria-pressed', String(onlyNew));
   $('#saved-count').textContent = state.bookmarks.filter(id => jobs.some(job => job.id === id)).length;
   renderScrapAlerts();
+  renderFeedbackTools();
 
   const visible = sortJobs(tab === 'all' ? browse : scoped.filter(x => x.result.status === tab), state.sort,
     ({ job, result }) => ({ days: daysLeft(job), title: job.title, experience: experienceRank(job.parsed.experience),
@@ -387,6 +391,9 @@ function factRow(label, value, { raw = null, note = '' } = {}) {
 }
 /** 지원 전에 확인할 조건: 경력·학력·근무지·마감·인원·고용 형태, 그리고 지원 자격 원문 */
 function facts(job) {
+  return `<dl class="facts" data-job="${escape(job.id)}">${factRows(job)}</dl>${requirements(job.details)}${feedbackBar(job)}`;
+}
+function factRows(job) {
   const d = job.details;
   const rows = [
     factRow('직무', jobFamilies(job), { note: classificationNote(job) }),
@@ -399,7 +406,7 @@ function facts(job) {
     d ? factRow('우대', d.preferences) : factRow('모집', job.description),
     companyRow(job),
   ];
-  return `<dl class="facts">${rows.join('')}</dl>${requirements(d)}`;
+  return rows.join('');
 }
 /** 회사 정보: 다른 사이트에서 회사를 검색하는 링크만 둔다. 회사 이름이 없으면 줄을 숨긴다. */
 function companyRow(job) {
@@ -408,6 +415,8 @@ function companyRow(job) {
   return `<div><dt>회사 정보</dt><dd>${links.map(link => `<a href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${escape(link.name)} 검색 <span aria-hidden="true">↗</span></a>`).join(' · ')}</dd></div>`;
 }
 function jobFamilies(job) {
+  const mine = state.feedback[job.id]?.family;
+  if (mine) return `${familyLabel(mine)} (내가 수정)`;
   const families = familiesOf(job);
   if (families.length) return families.map(familyLabel).join(' · ') + (job.role && families.includes('it') ? ` (${job.role})` : '');
   const candidates = candidatesOf(job);
@@ -415,6 +424,7 @@ function jobFamilies(job) {
 }
 /** 직무를 어떻게 정했는지 보여 준다. 자동 분류는 근거를 함께 적어 사용자가 판단할 수 있게 한다. */
 function classificationNote(job) {
+  if (state.feedback[job.id]?.family) return '내가 고른 직무예요. 이 브라우저에서만 적용돼요.';
   const c = job.classification;
   if (!c) return '';
   const evidence = c.evidence.slice(0, 4).join(', ');
@@ -490,6 +500,115 @@ function bindDetail(root, job) {
 $('#job-dialog').addEventListener('close', () => { $('#dialog-content').innerHTML = ''; });
 $('#close-dialog').addEventListener('click', () => $('#job-dialog').close());
 
+// ---------- 공고 피드백 ----------
+// 👍👎·직무 정정·문제 신고는 이 브라우저에 저장하고 화면에 바로 반영한다. "피드백 보내기"는 아직 안 보낸 것을 GitHub 이슈 초안으로 연다.
+const feedbackMarks = fb => `${fb.vote === 'up' ? '<span class="fb-mark" title="관심 있음">👍</span>' : fb.vote === 'down' ? '<span class="fb-mark" title="관심 없음">👎</span>' : ''}${fb.issue ? `<span class="fb-mark issue" title="문제 신고">⚠ ${ISSUE_LABELS[fb.issue]}</span>` : ''}`;
+function feedbackBar(job) {
+  const e = state.feedback[job.id] ?? {};
+  const button = (value, icon, label) => `<button type="button" class="fb-btn" data-fb="vote" data-value="${value}" aria-pressed="${e.vote === value}" aria-label="${label}" title="${label}">${icon}</button>`;
+  const pick = (field, icon, empty, options) => `<span class="fb-pick"><span aria-hidden="true">${icon}</span><select data-fb-pick="${field}" aria-label="${empty}">${[['', empty], ...options].map(([value, label]) => `<option value="${value}"${(e[field] ?? '') === value ? ' selected' : ''}>${escape(label)}</option>`).join('')}</select></span>`;
+  return `<div class="feedback-bar" data-job="${escape(job.id)}" role="group" aria-label="이 공고에 피드백">${button('up', '👍', '관심 있음')}${button('down', '👎', '관심 없음')}${pick('family', '✎', '직무가 틀려요', FAMILIES.map(family => [family.id, family.label]))}${pick('issue', '⚠', '문제 있어요', ISSUES.map(issue => [issue, ISSUE_LABELS[issue]]))}</div>`;
+}
+/** 열려 있는 모든 피드백 줄(팝업·옆 패널·훑어보기 카드)을 현재 값으로 다시 그린다. 누른 버튼의 초점은 유지한다. */
+function refreshFeedbackBars() {
+  for (const bar of document.querySelectorAll('.feedback-bar')) {
+    const job = jobs.find(value => value.id === bar.dataset.job);
+    const focus = bar.contains(document.activeElement) ? document.activeElement : null;
+    const key = focus && (focus.dataset.fb ? `[data-fb][data-value="${focus.dataset.value}"]` : `[data-fb-pick="${focus.dataset.fbPick}"]`);
+    const next = Object.assign(document.createElement('div'), { innerHTML: feedbackBar(job) }).firstElementChild;
+    bar.replaceWith(next);
+    if (key) next.querySelector(key)?.focus();
+  }
+}
+function giveFeedback(id, field, value) {
+  state.feedback = setFeedback(state.feedback, id, field, value);
+  persist(); render(); refreshFeedbackBars();
+  // 직무를 고치면 열려 있는 상세의 '직무' 줄도 바로 바뀐다.
+  for (const list of document.querySelectorAll('.facts[data-job]')) list.innerHTML = factRows(jobs.find(job => job.id === list.dataset.job));
+  if (!scan) return;
+  if (field === 'vote' && state.feedback[id]?.vote) moveScan(1);
+  else if (field === 'family') renderScan();
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-fb]');
+  if (button) giveFeedback(button.closest('.feedback-bar').dataset.job, button.dataset.fb, button.dataset.value);
+});
+document.addEventListener('change', event => {
+  const select = event.target.closest('[data-fb-pick]');
+  if (select) giveFeedback(select.closest('.feedback-bar').dataset.job, select.dataset.fbPick, select.value || null);
+});
+const pendingFeedback = () => buildExport(state.feedback, state.feedbackSentAt);
+function renderFeedbackTools() {
+  const queue = reviewQueue(jobs, state.feedback, lastVisit);
+  const downs = jobs.filter(job => isDisliked(state.feedback[job.id])).length;
+  const pending = pendingFeedback();
+  $('#scan-open').hidden = !queue.jobs.length;
+  $('#scan-label').textContent = `${queue.basis === 'new' ? '오늘의 새 공고' : '최근 24시간 공고'} ${queue.jobs.length}건 훑어보기`;
+  $('#show-disliked-wrap').hidden = !downs;
+  $('#show-disliked-label').textContent = `관심 없음 숨김 (${downs})`;
+  $('#show-disliked').checked = !state.showDisliked;
+  $('#fb-send').hidden = !pending.count;
+  $('#fb-pending').textContent = pending.count + pending.remaining;
+  $('#fb-note').hidden = !pending.count;
+}
+$('#show-disliked').addEventListener('change', event => { state.showDisliked = !event.target.checked; persist(); render(); });
+$('#fb-send').addEventListener('click', async () => {
+  const out = pendingFeedback();
+  if (!out.count) return;
+  const { url, tooLong, json } = issueUrl(out.payload);
+  if (tooLong) {
+    try { await navigator.clipboard.writeText(json); }
+    catch { toast('복사하지 못해 보내지 않았어요. 브라우저의 클립보드 권한을 확인해 주세요.'); return; }
+  }
+  window.open(url, '_blank', 'noopener');
+  state.feedbackSentAt = out.sentAt;
+  persist(); render();
+  toast(tooLong ? '내용이 길어 복사해 뒀어요. 열린 빈 이슈 창의 본문에 붙여 넣어 주세요.' : '새 창의 이슈에서 "Submit new issue"를 눌러 보내 주세요.');
+});
+// 훑어보기: 새 공고를 카드 한 장씩 넘기며 피드백을 남긴다. 목록은 열 때 정하고(👎로 사라져도 순서가 흔들리지 않게) 닫을 때까지 고정한다.
+let scan = null;
+const scanDialog = $('#scan-dialog');
+function renderScan() {
+  const total = scan.jobs.length;
+  if (scan.i >= total) {
+    const votes = scan.jobs.map(job => state.feedback[job.id]?.vote);
+    $('#scan-body').innerHTML = `<h2>다 봤어요</h2><p class="muted">${total}건 중 👍 ${votes.filter(v => v === 'up').length} · 👎 ${votes.filter(v => v === 'down').length} · 건너뜀 ${votes.filter(v => !v).length}. 남긴 피드백은 "피드백 보내기"로 보낼 수 있어요.</p><div class="scan-actions"><button type="button" class="button" data-scan="back">이전</button><button type="button" class="button primary" data-scan="close">닫기</button></div>`;
+    return;
+  }
+  const job = scan.jobs[scan.i];
+  const fb = state.feedback[job.id] ?? {};
+  const family = fb.family ? `${familyLabel(fb.family)} (내가 수정)` : jobFamilies(job);
+  $('#scan-body').innerHTML = `<p class="eyebrow scan-progress" aria-live="polite">${scan.i + 1}/${total}</p>
+    <article class="scan-card"><h2>${escape(job.title)}</h2><p class="muted">${escape(job.company)}</p>
+    <dl class="scan-facts"><div><dt>직무</dt><dd>${escape(family)}</dd></div><div><dt>마감</dt><dd>${escape(ddayLabel(job))}${job.deadline ? ` · ${shortDate(job.deadline)}` : ''}</dd></div><div><dt>근무지</dt><dd>${escape(describeLocation(job.parsed.location))}</dd></div></dl>
+    ${feedbackBar(job)}</article>
+    <div class="scan-actions"><button type="button" class="button" data-scan="back"${scan.i ? '' : ' disabled'}>← 이전</button><button type="button" class="button" data-scan="skip">건너뛰기 →</button></div>
+    <p class="muted small scan-keys"><kbd>→</kbd> 건너뛰기 · <kbd>←</kbd> 이전 · <kbd>↑</kbd> 👍 · <kbd>↓</kbd> 👎 · <kbd>Esc</kbd> 닫기 (👍👎를 누르면 다음 카드로 넘어가요)</p>`;
+}
+function moveScan(step) {
+  scan.i = Math.max(0, Math.min(scan.jobs.length, scan.i + step));
+  renderScan();
+  $('#scan-body').focus(); // 다시 그리면 눌렀던 버튼이 사라지므로, 키보드 단축키가 계속 먹도록 초점을 카드 영역에 둔다
+}
+$('#scan-open').addEventListener('click', () => {
+  scan = { ...reviewQueue(jobs, state.feedback, lastVisit), i: 0 };
+  renderScan();
+  scanDialog.showModal();
+});
+$('#close-scan').addEventListener('click', () => scanDialog.close());
+scanDialog.addEventListener('close', () => { scan = null; });
+scanDialog.addEventListener('click', event => {
+  const action = event.target.closest('[data-scan]')?.dataset.scan;
+  if (action === 'close') scanDialog.close();
+  else if (action) moveScan(action === 'back' ? -1 : 1);
+});
+scanDialog.addEventListener('keydown', event => {
+  if (!scan || event.target.closest('select') || event.altKey || event.ctrlKey || event.metaKey) return;
+  const job = scan.jobs[scan.i];
+  const act = { ArrowRight: () => moveScan(1), ArrowLeft: () => moveScan(-1), ArrowUp: () => job && giveFeedback(job.id, 'vote', 'up'), ArrowDown: () => job && giveFeedback(job.id, 'vote', 'down') }[event.key];
+  if (!act) return;
+  event.preventDefault(); act();
+});
 // ---------- 오른쪽 미리보기 패널 (넓은 화면) ----------
 // 1600px 이상에서만 쓰고, 그보다 좁으면 위의 상세 팝업을 그대로 쓴다. 처음에는 목록 첫 공고를 보여 준다.
 const wide = matchMedia(PANE_QUERY);

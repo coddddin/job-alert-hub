@@ -70,6 +70,13 @@
           <button type="button" class="text-button" id="open-bookmarklet" hidden>잡코리아 화면에서 바로 판정하기</button>
         </nav>
 
+        <div class="fb-tools">
+          <button type="button" class="button" id="scan-open" hidden><span id="scan-label">새 공고 훑어보기</span></button>
+          <label class="chip-check" id="show-disliked-wrap" hidden><input type="checkbox" id="show-disliked" checked> <span id="show-disliked-label">관심 없음 숨김</span></label>
+          <button type="button" class="button" id="fb-send" hidden>피드백 보내기 (<span id="fb-pending">0</span>건)</button>
+          <span class="muted small" id="fb-note" hidden>새 창에서 GitHub 이슈로 열려요. GitHub 로그인이 필요해요.</span>
+        </div>
+
         <div class="new-bar" id="new-bar" hidden>
           <button type="button" id="new-toggle" aria-pressed="false">지난 방문 이후 새 공고 <span id="new-count">0</span>건</button>
         </div>
@@ -193,6 +200,7 @@
     </form>
   </dialog>
   <dialog id="job-dialog"><button id="close-dialog" class="dialog-close" aria-label="닫기"><span aria-hidden="true">×</span></button><div id="dialog-content"></div></dialog>
+  <dialog id="scan-dialog" aria-label="새 공고 훑어보기"><button id="close-scan" class="dialog-close" aria-label="닫기"><span aria-hidden="true">×</span></button><div class="dialog-scroll" id="scan-body" tabindex="-1"></div></dialog>
   <dialog id="bookmarklet-dialog" aria-labelledby="bookmarklet-title">
     <button id="close-bookmarklet" class="dialog-close" aria-label="닫기"><span aria-hidden="true">×</span></button>
     <div class="dialog-scroll">
