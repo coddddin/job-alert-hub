@@ -33,7 +33,7 @@ jobs:
       # Trusted Publishing은 npm 11.5.1 이상이 필요하다. Node 24에 들어 있는 npm을 쓴다.
       # registry-url을 주지 않는다. 주면 setup-node가 NODE_AUTH_TOKEN에 가짜 토큰(XXXXX-…)을 넣은
       # .npmrc를 만들고, npm이 OIDC 대신 그 토큰으로 올리다가 E404로 실패한다(0.4.1 배포 실패 원인).
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
