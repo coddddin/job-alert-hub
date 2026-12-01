@@ -29,3 +29,20 @@ test('목록이 비면 선택 없음', () => {
 test('닫아 둔 상태에서는 선택하지 않는다', () => {
   assert.equal(keepSelection('a', ['a'], true), null);
 });
+
+test('👎로 빠지면 바로 다음, 마지막이면 이전 공고로 넘어간다', () => {
+  assert.equal(keepSelection('b', ['a', 'c', 'd'], false, ['a', 'b', 'c', 'd']), 'c');
+  assert.equal(keepSelection('d', ['a', 'b', 'c'], false, ['a', 'b', 'c', 'd']), 'c');
+  assert.equal(keepSelection('a', ['b', 'c'], false, ['a', 'b', 'c']), 'b');
+});
+
+test('여러 개가 함께 빠져도 남은 가장 가까운 다음 공고를 고른다', () => {
+  assert.equal(keepSelection('b', ['a', 'd'], false, ['a', 'b', 'c', 'd']), 'd');
+  assert.equal(keepSelection('c', ['a'], false, ['a', 'b', 'c']), 'a');
+});
+
+test('이전 목록에 없거나 모두 사라졌으면 첫 공고·없음', () => {
+  assert.equal(keepSelection('x', ['a', 'b'], false, ['p', 'q']), 'a');
+  assert.equal(keepSelection('b', [], false, ['a', 'b']), null);
+  assert.equal(keepSelection('b', ['a'], true, ['a', 'b']), null);
+});

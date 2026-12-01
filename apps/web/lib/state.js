@@ -5,7 +5,7 @@ import { sanitizeFeedback } from './feedback.js';
 export const storageKey = 'job-alert-hub:prototype:v1';
 export function initialState() {
   // profile: 첫 방문 질문의 답. null이면 아직 묻지 않았다. skipped면 건너뛰었다.
-  return { version: 1, profile: null, filters: { ...defaults }, notifications: { ...defaults, includeUnspecified: false, frequency: 'hourly', email: true, kakao: true }, bookmarks: [], applications: {}, sort: { ...defaultSort }, lastVisit: null, lastActive: null, soonDismissed: null, feedback: {}, feedbackSentAt: null, showDisliked: false };
+  return { version: 1, profile: null, filters: { ...defaults }, notifications: { ...defaults, includeUnspecified: false, frequency: 'hourly', email: true, kakao: true }, bookmarks: [], applications: {}, sort: { ...defaultSort }, lastVisit: null, lastActive: null, soonDismissed: null, feedback: {}, feedbackSentAt: null, showDisliked: false, recent: [] };
 }
 /** 샘플(`sample-1`)과 수집 공고(`alio:306649`) ID. */
 const JOB_ID = /^(?:sample-\d+|[a-z]+:\d+)$/;
@@ -41,6 +41,7 @@ export function sanitizeState(value) {
   clean.feedback = sanitizeFeedback(value.feedback);
   clean.feedbackSentAt = sanitizeVisit(value.feedbackSentAt);
   clean.showDisliked = value.showDisliked === true;
+  if (Array.isArray(value.recent)) clean.recent = [...new Set(value.recent.filter(id => typeof id === 'string' && JOB_ID.test(id)))].slice(0, 20);
   const p = value.profile;
   if (p && typeof p === 'object') {
     const families = Array.isArray(p.families) ? [...new Set(p.families.filter(id => FAMILY_IDS.includes(id)))] : [];

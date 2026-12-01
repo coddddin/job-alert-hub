@@ -170,7 +170,31 @@ try {
   assert.equal(await page.locator('#preview-pane').isHidden(), true);
   await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await page.locator('#preview-pane').isHidden(), true);
-  log.previewPane = { wide: '1680px 행 클릭·마우스 올리기 → 패널 제목 일치, aria-current', narrow: '1280px 팝업 유지', closeButton: true };
+  // 👎로 공고가 목록에서 빠지면 패널은 목록 첫 공고가 아니라 바로 다음 공고로 넘어간다(다른 단계를 흔들지 않게 별도 컨텍스트).
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+    try {
+      await ctx.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value); }, [storageKey, JSON.stringify({ version: 1, profile: { skipped: true }, filters: { family: 'all', role: 'all', career: 'any', region: 'all', includeUnspecified: true, keyword: '' } })]);
+      const p = await ctx.newPage();
+      await p.goto(combined.url);
+      await p.waitForSelector('#job-list tr');
+      await p.waitForFunction(() => document.querySelector('#filter-family')?.value === 'all');
+      const titles = () => p.locator('#job-list .job-title').allTextContents();
+      const before = await titles();
+      await p.click('#job-list tr >> nth=2 >> .cell-exp');
+      assert.equal(await p.locator('#pane-content h2').textContent(), before[2]);
+      await p.click('#pane-content [data-fb="vote"][data-value="down"]');
+      assert.equal(await p.locator('#pane-content h2').textContent(), before[3]); // 바로 다음 공고
+      assert.equal(await p.locator('#job-list tr.selected .job-title').textContent(), before[3]);
+      const after = await titles();
+      assert.equal(after.includes(before[2]), false);
+      const last = after.length - 1; // 마지막 공고를 👎하면 이전 공고로 간다
+      await p.click(`#job-list tr >> nth=${last} >> .cell-exp`);
+      await p.click('#pane-content [data-fb="vote"][data-value="down"]');
+      assert.equal(await p.locator('#pane-content h2').textContent(), after[last - 1]);
+    } finally { await ctx.close(); }
+  }
+  log.previewPane = { wide: '1680px 행 클릭·마우스 올리기 → 패널 제목 일치, aria-current', narrow: '1280px 팝업 유지', closeButton: true, dislike: '👎 → 바로 다음 공고(마지막이면 이전)' };
 
   // 2c. 새 공고 표시: 첫 방문엔 NEW가 없고, 다음 방문부터 지난 방문 이후 firstSeenAt인 공고에만 배지·토글이 나온다.
   {
@@ -559,6 +583,73 @@ try {
       log.feedback = { dislike: 'hidden from list, back with toggle, kept after reload', familyEdit: '기타 (내가 수정) in detail and row', scan: { cards: queue.length, progress: 'up→2, down→3, left→2', mobile: 'no horizontal scroll at 375px', saved: 'up and down stored' },
         send: { items: checked.items.length, urlLength: popup.url().length, bodyOnlyJson: true, noJobText: true, hiddenAfterSend: true }, tooLong: { items: copied.items.length, bodyOmitted: true, clipboard: 'valid export json' } };
     } finally { await ctx.close(); served.server.close(); }
+  }
+
+  // 왼쪽 내 대시보드(1800px 이상): 숫자가 저장 상태와 맞고, 마감 임박 항목을 누르면 미리보기가 바뀐다. 1680px에서는 숨는다.
+  {
+    const DAY = 86_400_000;
+    const days = job => Math.round((Date.parse(job.deadline) - Date.parse(snapshot.today)) / DAY);
+    const open = normalized.filter(job => job.deadline && !job.closed);
+    const soonJobs = open.filter(job => days(job) >= 0 && days(job) <= 3).slice(0, 7);
+    const farJob = open.find(job => days(job) > 3);
+    assert.ok(soonJobs.length >= 2 && farJob, 'snapshot needs soon and far deadlines');
+    const bookmarks = [...soonJobs.map(job => job.id), farJob.id];
+    const statuses = ['지원 예정', '지원 완료', '합격', '불합격', '검토 중'];
+    const applications = Object.fromEntries(normalized.slice(0, 7).map((job, i) => [job.id, statuses[i % statuses.length]]));
+    const expectedApps = Object.fromEntries(statuses.slice(0, 4).map(status => [status, Object.values(applications).filter(value => value === status).length]));
+    const lastVisit = '2026-11-10T00:00:00.000Z';
+    const expectedNew = normalized.filter(job => Date.parse(job.firstSeenAt ?? '') > Date.parse(lastVisit)).length;
+    const dueExpected = soonJobs.length;
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    try {
+      const seed = { version: 1, profile: { families: [FAMILIES[0].id], career: 'new', region: 'all' }, bookmarks, applications, lastVisit, recent: [] };
+      await ctx.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value); }, [storageKey, JSON.stringify(seed)]);
+      const p = await ctx.newPage();
+      const dashErrors = [];
+      p.on('pageerror', error => dashErrors.push(error.message));
+      await p.goto(combined.url);
+      await p.waitForSelector('#job-list tr');
+      assert.equal(await p.locator('#dashboard').isVisible(), true);
+      assert.equal(await p.locator('#preview-pane').isVisible(), true);
+      assert.equal(Number((await p.textContent('#dash-new-count')).replace(/\D/g, '')), expectedNew);
+      const dueItems = p.locator('#dash-due-list [data-dash-job]');
+      assert.equal(await dueItems.count(), Math.min(5, dueExpected));
+      assert.match(await p.textContent('#dash-due'), new RegExp(`\\(${dueExpected}\\)`));
+      const dueIds = await dueItems.evaluateAll(list => list.map(el => el.dataset.dashJob));
+      assert.ok(dueIds.every(id => bookmarks.includes(id) && id !== farJob.id));
+      const dueLabels = await p.locator('#dash-due-list .dd').allTextContents();
+      assert.ok(dueLabels.every(label => /^D-(day|[0-3])$/.test(label)), dueLabels.join());
+      const apps = await p.locator('#dash-apps-list div').evaluateAll(list => Object.fromEntries(list.map(el => [el.querySelector('dt').textContent, Number(el.querySelector('dd').textContent)])));
+      assert.deepEqual(apps, expectedApps);
+      const chips = await p.locator('.dash-chips li').allTextContents();
+      assert.deepEqual(chips.slice(0, 3), [FAMILIES[0].label, '신입', '지역 전체']);
+      // 근무지 칸은 두 줄로 꺾이지 않는다.
+      const heights = await p.locator('#job-list td.cell-loc .parsed').evaluateAll(list => list.map(el => ({ height: el.getBoundingClientRect().height, cut: el.scrollWidth > el.clientWidth, many: /\(\d+곳\)/.test(el.textContent) && el.textContent.split('·').length > 3 })));
+      // 줄이 꺾이지 않고, 잘리는 건 지역이 많은 공고뿐이다(전체는 마우스를 올리면 보이고 미리보기에도 있다).
+      assert.ok(heights.length > 0 && heights.every(({ height, cut, many }) => height < 30 && (!cut || many)), `location wrapped or cut: ${JSON.stringify(heights.filter(({ height, cut, many }) => height >= 30 || (cut && !many)).slice(0, 3))}`);
+      // 마감 임박 항목을 누르면 미리보기가 그 공고로 바뀌고 최근 본 공고에 쌓인다.
+      const target = soonJobs.find(job => job.id === dueIds[dueIds.length - 1]);
+      await dueItems.last().click();
+      assert.equal(await p.locator('#pane-content h2').textContent(), target.title);
+      assert.equal(await p.locator('#pane-content .facts').getAttribute('data-job'), target.id);
+      assert.equal(await p.locator('#dash-recent-list [data-dash-job]').first().getAttribute('data-dash-job'), target.id);
+      const stored = await p.evaluate(key => JSON.parse(localStorage.getItem(key)).recent, storageKey);
+      assert.deepEqual(stored, [target.id]);
+      await dueItems.first().click();
+      assert.notEqual(await p.locator('#pane-content h2').textContent(), target.title);
+      assert.equal(await p.locator('#dash-recent-list [data-dash-job]').count(), 2);
+      await p.click('#dash-profile-edit');
+      assert.equal(await p.locator('#onboarding').evaluate(dialog => dialog.open), true);
+      await p.keyboard.press('Escape');
+      await shot(p, '2d-dashboard-1920');
+      await p.setViewportSize({ width: 1680, height: 1000 });
+      assert.equal(await p.locator('#dashboard').isHidden(), true);
+      assert.equal(await p.locator('#preview-pane').isVisible(), true);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await shot(p, '2d-dashboard-1680');
+      assert.deepEqual(dashErrors, []);
+      log.dashboard = { wide1920: 'dashboard visible', newCount: expectedNew, dueSoon: dueExpected, applications: apps, dueClick: 'preview follows, recent list updated', locationOneLine: true, narrow1680: 'dashboard hidden, preview kept' };
+    } finally { await ctx.close(); }
   }
 
   assert.deepEqual(errors, []);

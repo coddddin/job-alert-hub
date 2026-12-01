@@ -9,9 +9,19 @@ export const isWide = width => width >= PANE_MIN_WIDTH;
 
 /**
  * 목록이 바뀐 뒤 패널에 보일 공고. 닫아 둔 상태면 없음, 고른 공고가 아직 목록에 있으면 그대로,
- * 사라졌으면(정렬·필터·탭 변경) 첫 공고, 목록이 비었으면 없음(빈 상태 안내).
+ * 사라졌으면 `previousIds`(바뀌기 전 목록)가 있을 때 그 자리의 바로 다음(없으면 이전) 공고,
+ * 없으면(정렬·필터·탭 변경) 첫 공고, 목록이 비었으면 없음(빈 상태 안내).
  */
-export function keepSelection(selectedId, visibleIds, dismissed = false) {
+export function keepSelection(selectedId, visibleIds, dismissed = false, previousIds = null) {
   if (dismissed) return null;
-  return visibleIds.includes(selectedId) ? selectedId : (visibleIds[0] ?? null);
+  if (visibleIds.includes(selectedId)) return selectedId;
+  const at = previousIds ? previousIds.indexOf(selectedId) : -1;
+  if (at >= 0) {
+    const alive = id => visibleIds.includes(id);
+    const next = previousIds.slice(at + 1).find(alive);
+    if (next) return next;
+    const before = previousIds.slice(0, at).findLast(alive);
+    if (before) return before;
+  }
+  return visibleIds[0] ?? null;
 }
