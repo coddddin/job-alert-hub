@@ -28,12 +28,12 @@ jobs:
       run:
         working-directory: packages/kr-job-parser
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       # Trusted Publishing은 npm 11.5.1 이상이 필요하다. Node 24에 들어 있는 npm을 쓴다.
       # registry-url을 주지 않는다. 주면 setup-node가 NODE_AUTH_TOKEN에 가짜 토큰(XXXXX-…)을 넣은
       # .npmrc를 만들고, npm이 OIDC 대신 그 토큰으로 올리다가 E404로 실패한다(0.4.1 배포 실패 원인).
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: pnpm
