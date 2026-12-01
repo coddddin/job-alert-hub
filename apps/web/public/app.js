@@ -7,6 +7,7 @@ import { experienceRank, nextSort, sortJobs, STATUS_RANK } from './lib/sort.js';
 import { siteLinks } from './lib/site-links.js';
 import { companyLinks } from './lib/company-links.js';
 import { countNew, isNewJob, nextVisit } from './lib/new-jobs.js';
+import { dueSoon, scrapCalendar } from './lib/scrap-calendar.js';
 
 const data = await loadJobs({ search: location.search });
 const { jobs, today } = data;
@@ -184,6 +185,7 @@ function render() {
   $('#new-count').textContent = newTotal;
   $('#new-toggle').setAttribute('aria-pressed', String(onlyNew));
   $('#saved-count').textContent = state.bookmarks.filter(id => jobs.some(job => job.id === id)).length;
+  renderScrapAlerts();
 
   const visible = sortJobs(tab === 'all' ? browse : scoped.filter(x => x.result.status === tab), state.sort,
     ({ job, result }) => ({ days: daysLeft(job), title: job.title, experience: experienceRank(job.parsed.experience),
@@ -206,6 +208,28 @@ function placeName(job) {
 }
 
 /** 표 머리글과 좁은 화면의 버튼 줄에 지금 정렬 기준·방향을 ▲/▼와 aria로 표시한다. */
+// ---------- 스크랩 마감 알림 ----------
+const savedJobs = () => jobs.filter(job => state.bookmarks.includes(job.id));
+function renderScrapAlerts() {
+  $('#saved-tools').hidden = view !== 'saved';
+  const left = scrapCalendar(savedJobs()).noDeadline;
+  $('#ics-note').textContent = `마감 3일 전·1일 전 오전 9시에 캘린더 앱이 알려 줘요.${left ? ` 마감일 없는 ${left}건은 빠져요.` : ''}`;
+  const soon = dueSoon(jobs, state.bookmarks, today).length;
+  $('#soon-bar').hidden = !soon || state.soonDismissed === today || view === 'saved';
+  $('#soon-text').textContent = `스크랩한 공고 ${soon}건이 3일 안에 마감돼요`;
+}
+$('#soon-go').addEventListener('click', () => switchView('saved'));
+$('#soon-close').addEventListener('click', () => { state.soonDismissed = today; persist(); render(); });
+$('#download-ics').addEventListener('click', () => {
+  const { ics, included, noDeadline, closed } = scrapCalendar(savedJobs());
+  if (!included) { toast('마감일이 있는 스크랩 공고가 없어 캘린더 파일을 만들지 않았어요.'); return; }
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: 'job-alert-scraps.ics' });
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast(`마감 ${included}건을 담았어요.${noDeadline + closed ? ` 마감일 없음 ${noDeadline}건·마감 지남 ${closed}건은 뺐어요.` : ''}`);
+});
+
 function renderSortBar() {
   const { key, dir } = state.sort;
   const order = dir === 'asc' ? '오름차순' : '내림차순';
