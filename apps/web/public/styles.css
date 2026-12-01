@@ -278,3 +278,11 @@ dialog .choice-grid label:has(input:checked) { border-color: var(--ink); backgro
 .form-error { color: var(--accent); font-size: 13px; min-height: 1em; margin: 8px 0 0; }
 .onboarding-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 @media (max-width: 520px) { .onboarding { padding: 24px 16px; } .choice-grid.three { grid-template-columns: 1fr; } }
+
+.rss-box { border: 1px solid var(--line, #d9cfbd); border-radius: 8px; padding: 12px; display: grid; gap: 8px; }
+.rss-box h3 { margin: 0; font-size: 15px; }
+.rss-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rss-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.rss-list input { min-width: 0; font-size: 12px; }
+.rss-list .button { padding: 6px 12px; font-size: 13px; }
+@media (max-width: 560px) { .rss-list li { grid-template-columns: 1fr auto; } .rss-list li > span { grid-column: 1 / -1; } }

@@ -333,6 +333,28 @@ try {
   log.remote = { catalog: remoteCounts, reviewWhenPossible: reviewFor('possible'),
     parsed: normalized.reduce((n, job) => ({ ...n, [job.location.remote]: (n[job.location.remote] ?? 0) + 1 }), {}), persistedAfterReload: true, noHScrollAt375: true };
 
+  // 10. RSS 피드: 알림 설정 화면에 내 직무·경력의 피드 주소가 보이고, 그 주소가 서버에서 200으로 열리며 항목이 있다.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.click('[data-view="feed"]');
+  await page.click('#open-onboarding');
+  await answer(page, IT_NEW_SEOUL);
+  await page.click('[data-view="alerts"]');
+  await page.waitForSelector('#rss-list input');
+  const rssUrl = await page.locator('#rss-list input').first().inputValue();
+  assert.equal(await page.locator('#rss-list input').count(), 1);
+  assert.equal(rssUrl, `${combined.url}feeds/it-new.xml`);
+  const rssResponse = await page.request.get(rssUrl);
+  assert.equal(rssResponse.status(), 200);
+  assert.match(rssResponse.headers()['content-type'], /xml/);
+  const rssBody = await rssResponse.text();
+  const rssItems = (rssBody.match(/<item>/g) ?? []).length;
+  const { buildFeeds } = await import('../../apps/web/lib/feed.js');
+  const expectedItems = (buildFeeds(snapshot).get('/feeds/it-new.xml').match(/<item>/g) ?? []).length;
+  assert.equal(rssItems, expectedItems);
+  assert.ok(rssItems > 0, 'it-new feed has no items');
+  assert.equal((await rssResponse.headers())['x-content-type-options'], 'nosniff');
+  log.rssFeed = { url: rssUrl, status: rssResponse.status(), items: rssItems };
+
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ ok: true, ...log }, null, 2));
 } finally {

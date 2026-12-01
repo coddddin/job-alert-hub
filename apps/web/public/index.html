@@ -132,9 +132,14 @@
             <label>검색어<input name="keyword" maxlength="100" placeholder="예: React TypeScript (모두 포함)"></label>
             <label class="check"><input type="checkbox" name="includeUnspecified"> 경력무관 공고도 알림에 포함</label>
             <h2>받는 방식</h2>
+            <div class="rss-box" id="rss-box">
+              <h3>RSS로 받기</h3>
+              <p class="muted small">RSS 앱이나 Feedly 같은 서비스에 아래 주소를 등록하면, 새 공고가 올라올 때 알림으로 받아요. 직무·경력만 반영하고(지역·검색어 제외) 최근 7일 새 공고만 담겨요.</p>
+              <ul id="rss-list" class="rss-list"></ul>
+            </div>
             <label>알림 빈도<select name="frequency"><option value="hourly">1시간 묶음</option><option value="daily">하루 요약</option></select></label>
-            <label class="check"><input type="checkbox" name="email"> 이메일 <small>연결 전 · 수신 주소를 수집하지 않아요</small></label>
-            <label class="check"><input type="checkbox" name="kakao"> 카카오톡 <small>연결 전 · 실제 기기 수신 검증 예정</small></label>
+            <label class="check"><input type="checkbox" name="email"> 이메일 <small>준비 중 · 아직 발송되지 않아요</small></label>
+            <label class="check"><input type="checkbox" name="kakao"> 카카오톡 <small>준비 중 · 아직 발송되지 않아요</small></label>
             <button class="button primary" type="submit">알림 설정 저장</button>
             <p class="muted small">이 브라우저에만 저장됩니다. 자동 발송은 시작되지 않습니다.</p>
           </form>
