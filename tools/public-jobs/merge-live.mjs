@@ -19,6 +19,7 @@ import { withEstimate } from '../../apps/collector/dist/classify/model.js';
 import { mergePreviewSnapshots } from '../../apps/web/lib/preview.js';
 import { normalizeJob } from '../../apps/web/lib/normalize-job.js';
 import { readPlan } from './collection-plan.mjs';
+import { readAggregate } from './feedback.mjs';
 
 /** Private sources by the batch's `source`. Each validates its own JSON contract. */
 const PROVIDERS = { jobkorea: publicJobs, saramin };
@@ -116,6 +117,42 @@ function estimateCarried(job) {
   return estimated.classification.method === 'model' ? { ...job, ...estimated } : job;
 }
 
+export const FEEDBACK_VERSION = 'feedback/1';
+
+/**
+ * 소유자 피드백(feedback.mjs가 검증·집계한 항목)을 공고에 적용한다. 순위는 화면이 정하므로 vote는 기록만 한다.
+ * - family: 확정 분류로 바꾼다(`method: 'user'`). 원래 분류는 `classification.previous`에 둔다(이월된 공고에 다시 적용해도 겹치지 않게).
+ * - issue: not-hiring → `classification.nonHiring`, closed·duplicate → `userFlags`.
+ * 항목이 null로 바꾼 vote·issue는 지운다(가장 최근 피드백이 이긴다).
+ */
+export function applyFeedback(snapshot, items) {
+  const byId = new Map(items.map(item => [item.id, item]));
+  const applied = { family: 0, nonHiring: 0, flags: 0, votes: 0 };
+  let touched = 0;
+  const jobs = snapshot.jobs.map(job => {
+    const feedback = byId.get(job.id);
+    if (!feedback) return job;
+    touched += 1;
+    const { userVote: _vote, userFlags: _flags, ...next } = job;
+    if (feedback.family) {
+      const original = job.classification?.method === 'user' ? job.classification.previous ?? null : job.classification ?? null;
+      next.families = [feedback.family];
+      next.classification = { method: 'user', version: FEEDBACK_VERSION, evidence: ['사용자 수정'], previous: original };
+      applied.family += 1;
+    }
+    if (feedback.issue === 'not-hiring') {
+      next.classification = { ...(next.classification ?? { method: 'user', version: FEEDBACK_VERSION, evidence: ['사용자 수정'], previous: null }), nonHiring: true };
+      applied.nonHiring += 1;
+    } else if (feedback.issue) {
+      next.userFlags = [feedback.issue];
+      applied.flags += 1;
+    }
+    if (feedback.vote) { next.userVote = feedback.vote; applied.votes += 1; }
+    return next;
+  });
+  return { snapshot: touched ? { ...snapshot, jobs } : snapshot, applied, touched };
+}
+
 /** Merge every batch file in order onto the base. Returns the final snapshot (or null) and one line per batch. */
 export async function mergeFiles(base, files) {
   let snapshot = null;
@@ -140,8 +177,8 @@ export async function mergeFiles(base, files) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { base: { type: 'string' }, batch: { type: 'string', multiple: true }, previous: { type: 'string' }, plan: { type: 'string' } } });
-  if (!values.base || !values.batch?.length) throw new Error('Usage: merge-live.mjs --base snapshot.json --batch batch.json [--batch more.json] [--previous deployed.json --plan plan.json]');
+  const { values } = parseArgs({ options: { base: { type: 'string' }, batch: { type: 'string', multiple: true }, previous: { type: 'string' }, plan: { type: 'string' }, feedback: { type: 'string' } } });
+  if (!values.base || !values.batch?.length) throw new Error('Usage: merge-live.mjs --base snapshot.json --batch batch.json [--batch more.json] [--previous deployed.json --plan plan.json] [--feedback feedback.json]');
   const base = JSON.parse(await readFile(values.base, 'utf8'));
   let { snapshot, lines } = await mergeFiles(base, values.batch);
   if (values.previous) {
@@ -155,6 +192,18 @@ async function main() {
     // 배치가 하나도 합쳐지지 않아도(ALIO만) 처음 본 시각은 붙인다. 이전 스냅샷을 못 읽었으면 그대로 둔다.
     const stamped = stampFirstSeen(snapshot ?? base, previous);
     if (stamped !== (snapshot ?? base)) { snapshot = stamped; lines.push('firstSeenAt stamped'); }
+  }
+  if (values.feedback) {
+    // 피드백은 덧붙이는 정보다. 파일이 없거나 틀리면 건너뛰고 배포는 그대로 한다.
+    try {
+      const items = readAggregate(JSON.parse(await readFile(values.feedback, 'utf8')));
+      const result = applyFeedback(snapshot ?? base, items);
+      if (result.touched) snapshot = result.snapshot;
+      const a = result.applied;
+      lines.push(`feedback: ${items.length} items, ${result.touched} jobs (family ${a.family}, not-hiring ${a.nonHiring}, flags ${a.flags}, votes ${a.votes})`);
+    } catch (error) {
+      lines.push(`feedback skipped (${error.code ?? error.message})`);
+    }
   }
   if (snapshot) {
     // Write next to the target then rename, so a crash never leaves a half-written snapshot.

@@ -13,12 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
           cache: pnpm
@@ -36,4 +36,4 @@ jobs:
         run: |
           python tools/public-jobs/saramin_list.py --html tools/public-jobs/fixtures/saramin-list.html --query 백엔드 --out .scrapling-local/saramin-fixture
           node -e "import('./apps/collector/dist/providers/saramin.js').then(async m => { const r = await m.saramin(JSON.parse(require('fs').readFileSync('.scrapling-local/saramin-fixture/batch.json', 'utf8'))).collect(); if (r.jobs.length !== 3 || r.skipped || r.jobs[0].role !== '백엔드') { console.error(r); process.exit(1); } })"
-      - run: node --test tools/public-jobs/merge-live.test.mjs
+      - run: node --test tools/public-jobs/merge-live.test.mjs tools/public-jobs/feedback.test.mjs

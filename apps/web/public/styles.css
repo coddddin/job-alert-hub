@@ -312,3 +312,23 @@ dialog .choice-grid label:has(input:checked) { border-color: var(--ink); backgro
 .scan-keys { margin: 4px 0 0; }
 kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
 #scan-body:focus { outline: 0; }
+
+/* ---------- 오른쪽 미리보기 패널 (1600px 이상) ---------- */
+.preview-pane { display: none; }
+@media (min-width: 1600px) {
+  .page { max-width: 1880px; }
+  .feed-split.has-pane { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 24px; align-items: start; }
+  .preview-pane:not([hidden]) { display: flex; flex-direction: column; position: sticky; top: 16px; height: calc(100vh - 32px); margin-top: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .jobs tr.selected td { background: var(--amber-bg); }
+  .jobs tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+}
+.pane-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 24px; border-bottom: 1px solid var(--line); }
+.pane-close { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; font-size: 22px; line-height: 1; color: var(--mute); }
+.pane-close:hover { background: var(--paper); }
+#pane-content { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.preview-pane .dialog-scroll { overflow: auto; padding: 20px 24px 8px; flex: 1; }
+.preview-pane h2 { font-family: var(--serif); font-size: 22px; margin: 6px 0 8px; }
+.preview-pane label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; margin: 14px 0; }
+.preview-pane select { border: 1px solid var(--line); background: var(--paper); padding: 10px 12px; border-radius: 4px; }
+.preview-pane .apply { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--line); background: var(--card); }
+.pane-empty { margin: 0; padding: 32px 24px; color: var(--mute); }

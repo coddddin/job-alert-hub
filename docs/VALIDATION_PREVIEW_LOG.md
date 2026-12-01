@@ -514,6 +514,22 @@ IT 관심자에게 맞춤 탭 "확인 필요"와 알림("확인 필요" 표시)�
 
 스크랩한 공고의 마감일을 `.ics`(종일 일정, 마감 3일 전·1일 전 09:00 알림)로 내려받는 버튼과, 스크랩 중 D-3 이내 공고를 알리는 상단 안내를 추가했다. 서버·외부 발송 없이 브라우저에서 만들고 알림은 캘린더 앱이 울린다. 실스냅샷(2258건)으로 `verify-front.mjs`의 `scrapCalendar` 단계를 통과했다: 스크랩 3건(마감 임박 1·상시 1) 중 상시는 빠지고 VEVENT 2건·VALARM 4건, Blob 다운로드가 CSP 위반 없이 동작해 CSP는 바꾸지 않았고, 안내를 닫으면 새로고침 후에도 그날은 숨겨지며 375px에서 가로 스크롤이 없다. 캘린더 앱마다 종일 일정 알림 처리는 다를 수 있어 실기기 확인은 남아 있다.
 
+## GitHub Actions 공급망 고정 (2026-12-01)
+
+모든 워크플로의 `uses:`(actions/checkout, pnpm/action-setup, actions/setup-node, actions/setup-python, actions/upload-pages-artifact, actions/deploy-pages, 16곳)를 태그가 가리키는 전체 커밋 해시로 고정하고 옆에 태그 주석을 남겼다. 해시는 공개 저장소의 `git ls-remote --tags`로 확인했고, pnpm/action-setup(annotated tag)만 `^{}`로 커밋 해시를 따라갔다. `.github/dependabot.yml`은 github-actions만 주 1회 감시한다. 워크플로 트리거·권한·단계는 바꾸지 않았고 YAML 파싱으로 문법만 확인했다. 실행 검증(CI 실제 돌림)과 GitHub 측 병합 후 동작은 아직 확인하지 않았다.
+
+## 2026-12-01 개발 의존성 취약점 정리
+
+`pnpm audit`에서 잡힌 개발 의존성 2건을 정리했다. `cross-spawn`(critical, Windows 명령 주입)과 `minimatch`(moderate, ReDoS)는 모두 eslint 경로였다. eslint·typescript-eslint를 같은 메이저 안에서 올려(eslint 10.14.0→10.16.0, typescript-eslint 8.72.1→8.74.0) `minimatch`는 11.0.10으로 해결했고, 상위 패키지가 `cross-spawn ^7.0.6`에 고정돼 있어 루트 `pnpm.overrides`로 `^7.1.0`(→7.1.2)만 지정했다(메이저 8로 올리지 않음). 배포 코드 영향은 없다(`pnpm audit --prod` 0건 유지). 확인: `pnpm audit`·`pnpm audit --prod` 0건, frozen install, build·lint·typecheck·test, `test:coverage`(함수 100%), `check:package`, `node --test tools/public-jobs/*.test.mjs` 모두 통과.
+
+## 2026-12-01 오른쪽 미리보기 패널
+
+폭 1600px 이상에서는 목록 오른쪽에 440px 미리보기 패널을 두고, 행을 누르거나(마우스는 200ms 뒤) 올리면 그 공고 상세를 보여 준다. 1600px 미만은 기존 팝업 그대로다. 상세 HTML은 `detailHtml()` 하나를 팝업·패널이 함께 쓰고, 폭 판정·선택 유지 규칙은 `lib/preview-pane.js`(단위 테스트 포함)로 뺐다. 처음 열면 목록 첫 공고를 보여 주고, 정렬·필터로 선택한 공고가 사라지면 첫 공고로 바꾼다. `verify-front.mjs`의 `previewPane` 단계(1680px 클릭·hover·정렬·닫기, 1280px 팝업 유지)와 1680·1920px 스크린샷으로 확인했다.
+
+## 2026-12-01 사용자 피드백 반영(수집 단계)
+
+화면이 보내는 피드백 이슈(라벨 `feedback`, 본문 ```json 블록 하나)를 수집 워크플로가 매 실행 읽어 공고에 반영하게 했다. `tools/public-jobs/feedback.mjs`가 최근 30일 열린·닫힌 이슈를 REST(GET, `issues: read`)로 읽고, 저장소 소유자(login == owner, `author_association` OWNER)가 쓴 이슈만 허용 목록 방식으로 검증한다(본문 64KB·항목 500 상한, 코드 블록 둘 이상·알 수 없는 키·`__proto__`·잘못된 id/직무군/시각은 거부). 같은 공고는 가장 최근 `at`이 이긴다. `merge-live --feedback`이 직무 수정을 `method: "user"` 확정 분류로(원래 분류는 `classification.previous`), 비채용은 `nonHiring`, 마감·중복은 `userFlags`, 투표는 `userVote`로 남긴다. 화면은 "내가 수정"으로 표시하고, `matchJob`은 user를 확정으로 취급해 알림에 넣는다(테스트 추가). 단계는 실패 허용이라 배포를 막지 않고 저장소에 쓰지 않는다. `node --test tools/public-jobs/*.test.mjs` 20건, `pnpm -r build/test/lint/typecheck` 통과, 실제 API 호출은 0건으로 정상 응답.
+
 ## 공고 피드백 화면 (`feat/feedback-ui`)
 
 공고 상세에 👍·👎·✎(직무 정정)·⚠(채용 아님·중복·마감됨) 줄을 두고(위임 이벤트라 팝업·패널 어디서든 동작), 목록 위에 "새 공고 훑어보기"(NEW, 없으면 최근 24시간) 카드와 "피드백 보내기(N건)"를 추가했다. 저장·내보내기 형식과 검증은 `lib/feedback.js`(단위 테스트 `feedback.test.js`, 함수 커버리지 100%)에 있고 서버 쪽 검증도 `validateExport`와 같은 규칙을 쓰면 된다. 👎는 맞춤·전체에서 기본 숨김("관심 없음 숨김" 토글), ✎는 정정한 직무로 판정하고 "내가 수정"을 표시, ⚠ 채용 아님은 맞춤에서 제외한다(`matching.js`는 그대로). 보내기는 안 보낸 항목을 이슈 새 글 주소(본문에 JSON 코드 블록)로 열고, 주소가 6000자를 넘으면 JSON을 클립보드에 복사한 뒤 빈 이슈 창을 연다. 실스냅샷(2026-12-01, 2,336건)으로 `verify-front.mjs`의 `feedback` 단계를 통과했다: 상세 👎→숨김→토글로 복귀→새로고침 유지, ✎ 표시, 훑어보기 카드 진행(↑↓←), 이슈 주소 body의 JSON 형식 검증(공고 제목·회사 없음), 긴 내용 클립보드 경로, 375px 가로 스크롤 없음. 한계: 이슈는 GitHub 로그인한 사용자가 직접 제출해야 하고, 👎·직무 정정은 알림 미리보기·RSS에는 아직 반영되지 않으며, 수집기 반영은 별도 작업이다.
