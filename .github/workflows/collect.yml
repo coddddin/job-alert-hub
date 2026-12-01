@@ -25,6 +25,10 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 잡 단위 권한은 최상위 값을 대체하므로 contents: read를 다시 적는다. issues: read는 피드백 이슈 읽기(GET)용이다.
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -74,12 +78,21 @@ jobs:
         run: |
           queries=$(cat .scrapling-local/saramin-queries.txt 2>/dev/null || true)
           python tools/public-jobs/saramin_list.py --max-pages 10 --out .scrapling-local/saramin ${queries:+--queries "$queries" --offset 0}
+      - name: Read owner feedback (optional)
+        continue-on-error: true
+        timeout-minutes: 2
+        # 라벨 feedback 이슈 중 저장소 소유자가 쓴 것만 읽어 검증·집계한다(최근 30일). 이슈 내용은 run:에 넣지 않고
+        # 스크립트가 REST로 직접 읽는다. 실패하면 파일이 없고, merge가 피드백 없이 진행한다.
+        run: node tools/public-jobs/feedback.mjs --out .scrapling-local/feedback.json --days 30
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Merge private sources into snapshot (optional)
         continue-on-error: true
         run: >-
           node tools/public-jobs/merge-live.mjs --base apps/web/data/live/snapshot.json
           --batch .scrapling-local/jobkorea/batch.json --batch .scrapling-local/saramin/batch.json
           --previous .scrapling-local/previous.json --plan tools/public-jobs/collection-plan.json
+          --feedback .scrapling-local/feedback.json
       - name: Build static site
         run: pnpm --filter @job-alert-hub/web build:site
       - uses: actions/upload-pages-artifact@v3

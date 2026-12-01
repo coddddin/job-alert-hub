@@ -513,3 +513,7 @@ IT 관심자에게 맞춤 탭 "확인 필요"와 알림("확인 필요" 표시)�
 ## 2026-12-01 스크랩 마감 알림
 
 스크랩한 공고의 마감일을 `.ics`(종일 일정, 마감 3일 전·1일 전 09:00 알림)로 내려받는 버튼과, 스크랩 중 D-3 이내 공고를 알리는 상단 안내를 추가했다. 서버·외부 발송 없이 브라우저에서 만들고 알림은 캘린더 앱이 울린다. 실스냅샷(2258건)으로 `verify-front.mjs`의 `scrapCalendar` 단계를 통과했다: 스크랩 3건(마감 임박 1·상시 1) 중 상시는 빠지고 VEVENT 2건·VALARM 4건, Blob 다운로드가 CSP 위반 없이 동작해 CSP는 바꾸지 않았고, 안내를 닫으면 새로고침 후에도 그날은 숨겨지며 375px에서 가로 스크롤이 없다. 캘린더 앱마다 종일 일정 알림 처리는 다를 수 있어 실기기 확인은 남아 있다.
+
+## 2026-12-01 사용자 피드백 반영(수집 단계)
+
+화면이 보내는 피드백 이슈(라벨 `feedback`, 본문 ```json 블록 하나)를 수집 워크플로가 매 실행 읽어 공고에 반영하게 했다. `tools/public-jobs/feedback.mjs`가 최근 30일 열린·닫힌 이슈를 REST(GET, `issues: read`)로 읽고, 저장소 소유자(login == owner, `author_association` OWNER)가 쓴 이슈만 허용 목록 방식으로 검증한다(본문 64KB·항목 500 상한, 코드 블록 둘 이상·알 수 없는 키·`__proto__`·잘못된 id/직무군/시각은 거부). 같은 공고는 가장 최근 `at`이 이긴다. `merge-live --feedback`이 직무 수정을 `method: "user"` 확정 분류로(원래 분류는 `classification.previous`), 비채용은 `nonHiring`, 마감·중복은 `userFlags`, 투표는 `userVote`로 남긴다. 화면은 "내가 수정"으로 표시하고, `matchJob`은 user를 확정으로 취급해 알림에 넣는다(테스트 추가). 단계는 실패 허용이라 배포를 막지 않고 저장소에 쓰지 않는다. `node --test tools/public-jobs/*.test.mjs` 20건, `pnpm -r build/test/lint/typecheck` 통과, 실제 API 호출은 0건으로 정상 응답.
