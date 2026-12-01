@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { createServer } from '../../apps/web/server.mjs';
 import { normalizeJob } from '../../apps/web/lib/normalize-job.js';
 import { cleanCompanyName } from '../../apps/web/lib/company-links.js';
+import { extractExport, MAX_URL, validateExport } from '../../apps/web/lib/feedback.js';
 import { defaults, matchesCatalogFilters, matchJob, notificationCandidates } from '../../apps/web/lib/matching.js';
 import { initialState, storageKey } from '../../apps/web/lib/state.js';
 import { FAMILIES } from '../../apps/web/lib/taxonomy.js';
@@ -402,6 +403,130 @@ try {
   assert.ok(rssItems > 0, 'it-new feed has no items');
   assert.equal((await rssResponse.headers())['x-content-type-options'], 'nosniff');
   log.rssFeed = { url: rssUrl, status: rssResponse.status(), items: rssItems };
+
+  // 11. 공고 피드백: 상세에서 👎 → 목록에서 숨김 → 토글로 다시 보임, ✎로 직무 변경 표시, 훑어보기 카드 진행, 보내기 버튼이 만든 이슈 주소의 JSON 검증.
+  {
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    const fresh = snapshot.jobs.slice(0, 4).map(job => job.id);
+    const marked = { ...snapshot, jobs: snapshot.jobs.map(job => ({ ...job, firstSeenAt: fresh.includes(job.id) ? hourAgo : '2026-11-01T00:00:00.000Z' })) };
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'feedback-')), 'snapshot.json');
+    await writeFile(file, JSON.stringify(marked));
+    const served = await serve(file);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: served.url.replace(/\/$/, '') });
+    await ctx.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value); }, [storageKey, JSON.stringify({ version: 1, profile: { skipped: true }, filters: { family: 'all', role: 'all', career: 'any', region: 'all', includeUnspecified: true, keyword: '' } })]);
+    await ctx.route('https://github.com/**', route => route.fulfill({ contentType: 'text/html', body: 'ok' }));
+    const fb = await ctx.newPage();
+    const fbErrors = [];
+    fb.on('pageerror', error => fbErrors.push(error.message));
+    try {
+      await fb.goto(served.url);
+      await fb.waitForSelector('#job-list tr');
+      await fb.waitForFunction(() => document.querySelector('#filter-family')?.value === 'all');
+      const total = await rows(fb);
+      assert.equal(total, snapshot.jobs.length);
+      const [dislike, moved, , other] = await fb.locator('#job-list .job-title').evaluateAll(list => list.map(el => el.dataset.detail));
+      const open = id => fb.click(`[data-detail="${id}"]`).then(() => fb.waitForSelector('#job-dialog[open]'));
+      const bar = fb.locator('#job-dialog .feedback-bar');
+      // 상세에서 👎: 목록에서 숨고, "관심 없음 숨김" 토글로 다시 보인다. 새로고침해도 유지된다.
+      await open(dislike);
+      assert.equal(await bar.count(), 1);
+      await bar.locator('[data-fb][data-value="down"]').click();
+      assert.equal(await bar.locator('[data-fb][data-value="down"]').getAttribute('aria-pressed'), 'true');
+      await fb.click('#close-dialog');
+      assert.equal(await rows(fb), total - 1);
+      assert.equal(await fb.locator(`[data-detail="${dislike}"]`).count(), 0);
+      assert.match(await fb.textContent('#show-disliked-label'), /\(1\)/);
+      await fb.reload();
+      await fb.waitForSelector('#job-list tr');
+      assert.equal(await rows(fb), total - 1);
+      await fb.uncheck('#show-disliked');
+      assert.equal(await rows(fb), total);
+      assert.ok(await fb.locator(`[data-detail="${dislike}"]`).locator('xpath=../..').locator('.fb-mark', { hasText: '👎' }).count());
+      await fb.check('#show-disliked');
+      assert.equal(await rows(fb), total - 1);
+      // ✎: 직무를 고르면 상세와 목록에 "내가 수정"이 보인다.
+      const before = (await fb.locator(`[data-detail="${moved}"]`).locator('xpath=../..').locator('.sub').textContent());
+      await open(moved);
+      await fb.selectOption('#job-dialog [data-fb-pick="family"]', 'etc');
+      assert.match(await fb.textContent('#dialog-content .facts'), /기타 \(내가 수정\)/);
+      await fb.click('#close-dialog');
+      const after = await fb.locator(`[data-detail="${moved}"]`).locator('xpath=../..').locator('.sub').textContent();
+      assert.match(after, /기타 \(내가 수정\)/);
+      assert.notEqual(before, after);
+      // 훑어보기: 투표하지 않은 새 공고가 카드 한 장씩. 👍(↑)·👎(↓)로 넘기고 진행 표시가 늘어난다.
+      const queue = fresh.filter(id => id !== dislike);
+      assert.match(await fb.textContent('#scan-label'), new RegExp(`최근 24시간 공고 ${queue.length}건 훑어보기`));
+      await fb.click('#scan-open');
+      await fb.waitForSelector('#scan-dialog[open] .scan-card');
+      assert.equal((await fb.textContent('.scan-progress')).trim(), `1/${queue.length}`);
+      for (const label of ['직무', '마감', '근무지']) assert.ok((await fb.textContent('.scan-facts')).includes(label));
+      assert.match(await fb.textContent('.scan-keys'), /←/);
+      const firstCard = await fb.textContent('.scan-card h2');
+      await fb.keyboard.press('ArrowUp');
+      assert.equal((await fb.textContent('.scan-progress')).trim(), `2/${queue.length}`);
+      assert.notEqual(await fb.textContent('.scan-card h2'), firstCard);
+      await fb.click('.scan-card [data-fb][data-value="down"]');
+      assert.equal((await fb.textContent('.scan-progress')).trim(), `3/${queue.length}`);
+      await fb.keyboard.press('ArrowLeft');
+      assert.equal((await fb.textContent('.scan-progress')).trim(), `2/${queue.length}`);
+      await fb.setViewportSize({ width: 375, height: 800 });
+      assert.ok(await fb.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'horizontal scroll with scan card at 375px');
+      assert.ok(await fb.locator('#scan-dialog').evaluate(el => el.getBoundingClientRect().right <= window.innerWidth));
+      await shot(fb, '11-scan-375');
+      await fb.setViewportSize({ width: 1280, height: 900 });
+      await fb.keyboard.press('Escape');
+      assert.equal(await fb.locator('#scan-dialog').evaluate(el => el.open), false);
+      const saved = await fb.evaluate(key => JSON.parse(localStorage.getItem(key)).feedback, storageKey);
+      assert.equal(saved[queue[0]]?.vote, 'up');
+      assert.equal(saved[queue[1]]?.vote, 'down');
+      assert.equal(saved[moved].family, 'etc');
+      assert.ok(await fb.locator(`[data-detail="${queue[0]}"]`).locator('xpath=../..').locator('.fb-mark', { hasText: '👍' }).count());
+      // 보내기: 아직 안 보낸 피드백이 JSON 코드 블록 하나로 이슈 주소의 body에 담기고, 형식 검증을 통과한다.
+      const expectedCount = Object.keys(saved).length;
+      assert.match(await fb.textContent('#fb-send'), new RegExp(`\\(${expectedCount}건\\)`));
+      assert.match(await fb.textContent('#fb-note'), /GitHub 로그인/);
+      const [popup] = await Promise.all([ctx.waitForEvent('page'), fb.click('#fb-send')]);
+      const issue = new URL(popup.url());
+      assert.equal(`${issue.origin}${issue.pathname}`, 'https://github.com/coddddin/job-alert-hub/issues/new');
+      assert.equal(issue.searchParams.get('labels'), 'feedback');
+      assert.ok(popup.url().length <= MAX_URL);
+      const body = issue.searchParams.get('body');
+      assert.equal((body.match(/```/g) ?? []).length, 2);
+      const exported = extractExport(body);
+      const checked = validateExport(exported);
+      assert.equal(checked.ok, true, JSON.stringify(checked));
+      assert.deepEqual(checked.items.map(item => item.id).sort(), Object.keys(saved).sort());
+      assert.ok(exported.items.every(item => Object.keys(item).sort().join() === 'at,family,id,issue,vote'));
+      const leaked = snapshot.jobs.filter(job => fresh.includes(job.id)).some(job => body.includes(job.title) || body.includes(job.company));
+      assert.equal(leaked, false);
+      await popup.close();
+      assert.equal(await fb.locator('#fb-send').isHidden(), true); // 보낸 뒤에는 새 피드백이 있을 때만 다시 나온다
+      await open(other);
+      await fb.locator('#job-dialog [data-fb][data-value="up"]').click();
+      await fb.click('#close-dialog');
+      assert.match(await fb.textContent('#fb-send'), /\(1건\)/);
+      // 너무 긴 내용: 본문 없는 빈 이슈 창을 열고 JSON은 클립보드에 복사한다.
+      const bulk = Object.fromEntries(snapshot.jobs.slice(0, 220).map((job, i) => [job.id, { vote: 'up', at: new Date(Date.now() + i * 1000).toISOString() }]));
+      await fb.evaluate(([key, value]) => { const v = JSON.parse(localStorage.getItem(key)); v.feedback = value; localStorage.setItem(key, JSON.stringify(v)); }, [storageKey, bulk]);
+      await fb.reload();
+      await fb.waitForSelector('#job-list tr');
+      const [longPopup] = await Promise.all([ctx.waitForEvent('page'), fb.click('#fb-send')]);
+      const longUrl = new URL(longPopup.url());
+      assert.equal(longUrl.searchParams.get('body'), null);
+      assert.equal(longUrl.searchParams.get('labels'), 'feedback');
+      const copied = validateExport(JSON.parse(await fb.evaluate(() => navigator.clipboard.readText())));
+      assert.equal(copied.ok, true);
+      assert.ok(copied.items.length >= 200);
+      assert.match(await fb.textContent('#toast'), /붙여 넣어/);
+      await longPopup.close();
+      assert.deepEqual(fbErrors, []);
+      log.feedback = { dislike: 'hidden from list, back with toggle, kept after reload', familyEdit: '기타 (내가 수정) in detail and row', scan: { cards: queue.length, progress: 'up→2, down→3, left→2', mobile: 'no horizontal scroll at 375px', saved: 'up and down stored' },
+        send: { items: checked.items.length, urlLength: popup.url().length, bodyOnlyJson: true, noJobText: true, hiddenAfterSend: true }, tooLong: { items: copied.items.length, bodyOmitted: true, clipboard: 'valid export json' } };
+    } finally { await ctx.close(); served.server.close(); }
+  }
 
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ ok: true, ...log }, null, 2));

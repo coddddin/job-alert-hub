@@ -28,6 +28,7 @@ export const routes = new Map([
   ['/lib/company-links.js', ['lib/company-links.js', js]],
   ['/lib/new-jobs.js', ['lib/new-jobs.js', js]],
   ['/lib/taxonomy.js', ['lib/taxonomy.js', js]],
+  ['/lib/feedback.js', ['lib/feedback.js', js]],
   ['/lib/feed.js', ['lib/feed.js', js]],
   // `pnpm build`가 만드는 북마클릿. 없으면 404이고 웹은 설치 버튼만 숨긴다.
   ['/lib/bookmarklet.js', ['dist/bookmarklet.js', js]],

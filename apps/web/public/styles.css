@@ -291,3 +291,24 @@ dialog .choice-grid label:has(input:checked) { border-color: var(--ink); backgro
 .rss-list input { min-width: 0; font-size: 12px; }
 .rss-list .button { padding: 6px 12px; font-size: 13px; }
 @media (max-width: 560px) { .rss-list li { grid-template-columns: 1fr auto; } .rss-list li > span { grid-column: 1 / -1; } }
+
+/* 공고 피드백 */
+.fb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.fb-tools .button { padding: 6px 14px; font-size: 13px; min-height: 36px; }
+.feedback-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.fb-btn { min-width: 44px; min-height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); font-size: 18px; }
+.fb-btn[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); }
+.fb-pick { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.fb-pick select { max-width: 150px; min-height: 40px; font-size: 13px; }
+.fb-mark { margin-left: 6px; font-size: 12px; white-space: nowrap; }
+.fb-mark.issue { color: var(--amber); }
+.scan-card h2 { margin-top: 4px; }
+.scan-facts { display: grid; gap: 8px; margin: 12px 0; }
+.scan-facts div { display: flex; gap: 12px; }
+.scan-facts dt { flex: none; width: 52px; color: var(--mute); font-size: 13px; }
+.scan-facts dd { margin: 0; font-size: 14px; }
+.scan-actions { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0; }
+.scan-actions .button:disabled { opacity: .4; cursor: default; }
+.scan-keys { margin: 4px 0 0; }
+kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
+#scan-body:focus { outline: 0; }
