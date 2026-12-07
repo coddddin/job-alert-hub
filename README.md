@@ -149,6 +149,8 @@ pnpm check   # build → lint → typecheck → test → 패키지 검사
 - 공공기관 공고 대부분은 개발 직무가 아니어서, 기본 화면에서는 NCS 분류에 `정보통신`이 있는 공고만 맞춤으로 남깁니다.
 - 설정과 스크랩은 브라우저 저장소에만 보관되며 기기 간 동기화하지 않습니다.
 
+- 현재는 소유자의 직군에 맟추어져 있습니다.(IT/개발)
+
 상세 정책은 [설계 문서](docs/PROJECT_DESIGN.md)를 참고하세요.
 
 ## 기여하기
@@ -157,4 +159,4 @@ pnpm check   # build → lint → typecheck → test → 패키지 검사
 
 ## 라이선스
 
-[`packages/kr-job-parser`](packages/kr-job-parser)는 [MIT](packages/kr-job-parser/LICENSE)입니다. 저장소의 나머지 부분은 라이선스를 아직 정하지 않았습니다.
+[`packages/kr-job-parser`](packages/kr-job-parser)는 [MIT](packages/kr-job-parser/LICENSE)입니다.
