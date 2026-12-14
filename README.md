@@ -6,6 +6,8 @@
 
 지금은 공공데이터포털에서 진행 중인 공공기관 채용공고(약 500건)를 매일 아침 모아 해석하고 [GitHub Pages](https://coddddin.github.io/job-alert-hub/)에 배포합니다. 표기를 해석하는 부분은 [`kr-job-parser`](packages/kr-job-parser)라는 라이브러리·CLI로 분리해 [npm에 배포](https://www.npmjs.com/package/kr-job-parser)했습니다.
 
+> 실공고 519건 기준 해석률 63.3% → 99.9% · 테스트 296개(파서 229, 수집기 49, 웹 18) · 매일 자동 수집·배포
+
 **[실제 화면](https://coddddin.github.io/job-alert-hub/)** · [kr-job-parser](packages/kr-job-parser) · [실데이터가 찾아낸 것](#실데이터가-찾아낸-것) · [검증과 자동화](#검증과-자동화) · [트러블슈팅](docs/TROUBLESHOOTING.md) · [시작하기](#시작하기)
 
 ![2026-11-03 수집한 공공기관 공고 519건 중 신입이 지원할 수 있는 개발 공고 21건을 고른 화면](docs/images/live-feed.png)
@@ -149,7 +151,7 @@ pnpm check   # build → lint → typecheck → test → 패키지 검사
 - 공공기관 공고 대부분은 개발 직무가 아니어서, 기본 화면에서는 NCS 분류에 `정보통신`이 있는 공고만 맞춤으로 남깁니다.
 - 설정과 스크랩은 브라우저 저장소에만 보관되며 기기 간 동기화하지 않습니다.
 
-- 현재는 소유자의 직군에 맟추어져 있습니다.(IT/개발)
+- 현재는 소유자의 직군에 맞추어져 있습니다.(IT/개발)
 
 상세 정책은 [설계 문서](docs/PROJECT_DESIGN.md)를 참고하세요.
 
