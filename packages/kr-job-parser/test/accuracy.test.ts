@@ -71,10 +71,12 @@ describe('정확도 측정 (정답 표본)', () => {
       const summary = Object.entries(result)
         .map(
           ([field, r]) =>
-            `${field} ${r.correct}/${r.total} (${((r.correct / r.total) * 100).toFixed(1)}%)`,
+            `${field} ${String(r.correct)}/${String(r.total)} (${((r.correct / r.total) * 100).toFixed(1)}%)`,
         )
         .join(', ');
-      console.info(`accuracy over ${LABELED_SAMPLES.length} labeled samples: ${summary}`);
+      console.info(
+        `accuracy over ${String(LABELED_SAMPLES.length)} labeled samples: ${summary}`,
+      );
     }
   });
 });

@@ -7,7 +7,15 @@
  */
 export const LABELED_TODAY = '2026-11-03';
 
-export const LABELED_SAMPLES = [
+export interface LabeledSample {
+  id: string;
+  source: string;
+  experience: { raw: string; expected: unknown };
+  location: { raw: string; expected: unknown };
+  deadline: { raw: string; expected: unknown };
+}
+
+export const LABELED_SAMPLES: readonly LabeledSample[] = [
   {
     id: 'example-1',
     source: 'readme-example',
@@ -25,4 +33,4 @@ export const LABELED_SAMPLES = [
     location: { raw: '서울특별시 강남구', expected: [{ sido: '서울', sigungu: '강남구' }] },
     deadline: { raw: '~11/17(화)', expected: { kind: 'date', date: '2026-11-17' } },
   },
-] as const;
+];
