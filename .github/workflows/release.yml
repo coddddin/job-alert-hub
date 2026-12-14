@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: packages/kr-job-parser
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       # Trusted Publishing은 npm 11.5.1 이상이 필요하다. Node 24에 들어 있는 npm을 쓴다.
       # registry-url을 주지 않는다. 주면 setup-node가 NODE_AUTH_TOKEN에 가짜 토큰(XXXXX-…)을 넣은
