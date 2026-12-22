@@ -164,3 +164,12 @@ test('근무지 칸에 없으면 제목·꼬리표의 재택 표기를 본다(�
   assert.equal(remoteFit(job('디자이너(재택 가능)'), { ...filters, remote: 'possible' }), 'yes');
   assert.equal(remoteFit(job('백엔드 개발자'), { ...filters, remote: 'possible' }), 'no');
 });
+
+test('아직 보내지 않는 이메일·카카오톡 알림은 꺼진 상태로 시작하고, 예전에 켜 둔 값도 켜지지 않는다', () => {
+  assert.equal(initialState().notifications.email, false);
+  assert.equal(initialState().notifications.kakao, false);
+  const state = sanitizeState({ version: 1, notifications: { email: true, kakao: true, frequency: 'daily' } });
+  assert.equal(state.notifications.email, false);
+  assert.equal(state.notifications.kakao, false);
+  assert.equal(state.notifications.frequency, 'daily');
+});

@@ -124,6 +124,7 @@ h1 { font-family: var(--serif); font-weight: 900; font-size: 40px; letter-spacin
 .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border: 1px solid currentColor; border-radius: 3px; white-space: nowrap; }
 .tag.match { color: var(--green); }
 .source-tag { flex: none; display: inline-block; font-size: 11px; font-weight: 700; line-height: 1.5; padding: 1px 7px; border-radius: 999px; color: var(--mute); background: var(--line); white-space: nowrap; letter-spacing: 0; }
+.also-tag { flex: none; display: inline-block; font-size: 11px; font-weight: 700; line-height: 1.5; padding: 1px 6px; border-radius: 999px; color: var(--mute); border: 1px solid var(--line); white-space: nowrap; }
 .source-tag[data-source="alio"] { color: var(--src-public); background: var(--src-public-bg); }
 .source-tag[data-source="jobkorea"] { color: var(--src-jobkorea); background: var(--src-jobkorea-bg); }
 .source-tag[data-source="saramin"] { color: var(--src-saramin); background: var(--src-saramin-bg); }
@@ -369,3 +370,27 @@ kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-si
 .dash-apps dd { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 20px; }
 .dash-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; }
 .dash-chips li { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; background: var(--paper); }
+
+/* 알림 설정: 아직 보내지 않는 채널(이메일·카카오톡)은 꺼진 채 흐리게 보인다. */
+.coming-soon { border: 1px dashed var(--line); border-radius: 6px; padding: 10px 14px 12px; margin: 14px 0; display: grid; gap: 8px; color: var(--mute); }
+.coming-soon legend { font-size: 13px; font-weight: 700; padding: 0 4px; color: var(--ink); }
+.coming-soon legend small { font-weight: 400; color: var(--mute); }
+
+/* 첫 화면 불러오는 동안: 숫자 자리를 흐리게 둔다. */
+#feed-view[aria-busy="true"] .stats dd, #feed-view[aria-busy="true"] .jobs tr.empty td { color: var(--mute); }
+
+/* 좁은 화면: 필터·다른 사이트 링크를 "필터" 버튼 안에 접어 첫 화면에 공고가 바로 보이게 한다. */
+.filters-toggle { display: none; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--ink); border-radius: 999px; font-size: 14px; font-weight: 700; background: var(--card); }
+.filters-toggle[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
+.filters-toggle span:empty { display: none; }
+.filters-toggle span { font-weight: 400; }
+@media (max-width: 600px) {
+  .filters-toggle { display: inline-flex; }
+  #feed-view:not(.filters-open) #filter-form, #feed-view:not(.filters-open) .site-links { display: none; }
+  .toolbar { gap: 10px; }
+  .headline { gap: 10px; }
+  h1 { font-size: 26px; }
+  /* 해석률은 개발 지표라 좁은 화면에서는 빼고 맞춤·확인 필요·마감 임박만 둔다. */
+  .stats div.green { display: none; }
+  .stats dd { font-size: 24px; }
+}

@@ -5,7 +5,7 @@ import { sanitizeFeedback } from './feedback.js';
 export const storageKey = 'job-alert-hub:prototype:v1';
 export function initialState() {
   // profile: 첫 방문 질문의 답. null이면 아직 묻지 않았다. skipped면 건너뛰었다.
-  return { version: 1, profile: null, filters: { ...defaults }, notifications: { ...defaults, includeUnspecified: false, frequency: 'hourly', email: true, kakao: true }, bookmarks: [], applications: {}, sort: { ...defaultSort }, lastVisit: null, lastActive: null, soonDismissed: null, feedback: {}, feedbackSentAt: null, showDisliked: false, recent: [] };
+  return { version: 1, profile: null, filters: { ...defaults }, notifications: { ...defaults, includeUnspecified: false, frequency: 'hourly', email: false, kakao: false }, bookmarks: [], applications: {}, sort: { ...defaultSort }, lastVisit: null, lastActive: null, soonDismissed: null, feedback: {}, feedbackSentAt: null, showDisliked: false, recent: [] };
 }
 /** 샘플(`sample-1`)과 수집 공고(`alio:306649`) ID. */
 const JOB_ID = /^(?:sample-\d+|[a-z]+:\d+)$/;
@@ -50,7 +50,7 @@ export function sanitizeState(value) {
   }
   const n = value.notifications || {};
   if (['hourly', 'daily'].includes(n.frequency)) clean.notifications.frequency = n.frequency;
-  for (const channel of ['email', 'kakao']) if (typeof n[channel] === 'boolean') clean.notifications[channel] = n[channel];
+  // 이메일·카카오톡은 아직 보내지 않는다. 예전에 저장한 값이 켜져 있어도 켜진 것처럼 보이지 않게 읽지 않는다.
   if (Array.isArray(value.bookmarks)) clean.bookmarks = [...new Set(value.bookmarks.filter(id => typeof id === 'string' && JOB_ID.test(id)))];
   if (value.applications && typeof value.applications === 'object') {
     for (const [id, status] of Object.entries(value.applications)) {
