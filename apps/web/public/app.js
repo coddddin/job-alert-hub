@@ -12,9 +12,10 @@ import { dueSoon, scrapCalendar } from './lib/scrap-calendar.js';
 import { buildExport, effectiveJob, isDisliked, ISSUE_LABELS, ISSUES, issueUrl, judge, reviewQueue, setFeedback } from './lib/feedback.js';
 import { HOVER_DELAY_MS, keepSelection, PANE_QUERY } from './lib/preview-pane.js';
 import { dashboardSummary, DASH_STATUSES, pushRecent } from './lib/dashboard.js';
+import { dedupeJobs } from './lib/dedupe.js';
 
 const data = await loadJobs({ search: location.search });
-const { jobs, today } = data;
+const { today } = data;
 const live = data.mode === 'live';
 const sourceKey = job => job.id.split(':')[0];
 const sourceNames = new Map(data.sources.map(source => [source.name, source.label]));
@@ -24,7 +25,7 @@ const SOURCE_TAGS = { alio: '공공기관', jobkorea: '잡코리아', saramin: '
 const sourceTag = job => SOURCE_TAGS[sourceKey(job)] ?? sourceName(job).replace(/\s*\(.*\)$/, '');
 const sourceBadge = job => `<span class="source-tag" data-source="${escape(sourceKey(job))}">${escape(sourceTag(job))}</span>`;
 // ALIO 외 출처가 하나라도 있으면 전체 탭·출처 필터를 켠다.
-const catalog = live && jobs.some(job => sourceKey(job) !== 'alio');
+const catalog = live && data.jobs.some(job => sourceKey(job) !== 'alio');
 const kst = value => new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 const sourceLabel = source => `${source.label}${isStale(source.collectedAt) ? ' (오래된 데이터)' : ''}`;
 
@@ -39,6 +40,10 @@ try {
   state = sanitizeState(saved);
   if (catalog && !saved?.filters) state.filters.region = 'all';
 } catch { storageAvailable = false; }
+// 같은 회사·제목·근무지 공고(다른 출처에 함께 올라오거나 다시 올린 공고)는 한 줄로 묶는다.
+// 스크랩·지원 상태를 적은 공고를 남겨서 저장한 기록이 사라지지 않게 한다.
+const jobs = dedupeJobs(data.jobs, { prefer: [...state.bookmarks, ...Object.keys(state.applications)] });
+const mergedCount = data.jobs.length - jobs.length;
 // NEW 기준(지난 방문 시각)은 페이지를 연 시점에 정하고 보는 동안 고정한다. 30분 안에 다시 열면(새로고침) 같은 방문이라 기준을 유지한다.
 const visit = nextVisit(state);
 const lastVisit = visit.lastVisit;
@@ -136,7 +141,7 @@ function row(job, result) {
   const fb = state.feedback[job.id] ?? {};
   return `<tr class="${result.status}" data-id="${escape(job.id)}">
     <td class="cell-dday"><span class="dday${calm ? ' calm' : ''}">${ddayLabel(job)}</span></td>
-    <td class="cell-title"><div class="title-row">${live ? sourceBadge(job) : ''}<button class="job-title" data-detail="${escape(job.id)}">${escape(job.title)}</button>${isNewJob(job, lastVisit) ? '<span class="new-badge">NEW</span>' : ''}${feedbackMarks(fb)}<button class="save" data-save="${escape(job.id)}" aria-pressed="${saved}" aria-label="${escape(job.company)} 스크랩">${saved ? '◆' : '◇'}</button></div><span class="sub">${[job.company, fb.family ? `${familyLabel(fb.family)} (내가 수정)` : job.role, job.skills.join(', '), state.applications[job.id]].filter(Boolean).map(escape).join(' · ')}</span></td>
+    <td class="cell-title"><div class="title-row">${live ? sourceBadge(job) : ''}${alsoBadge(job)}<button class="job-title" data-detail="${escape(job.id)}">${escape(job.title)}</button>${isNewJob(job, lastVisit) ? '<span class="new-badge">NEW</span>' : ''}${feedbackMarks(fb)}<button class="save" data-save="${escape(job.id)}" aria-pressed="${saved}" aria-label="${escape(job.company)} 스크랩">${saved ? '◆' : '◇'}</button></div><span class="sub">${[job.company, fb.family ? `${familyLabel(fb.family)} (내가 수정)` : job.role, job.skills.join(', '), state.applications[job.id]].filter(Boolean).map(escape).join(' · ')}</span></td>
     ${valueCell(job.raw.experience, describeExperience(job.parsed.experience), 'cell-exp')}
     ${valueCell(job.raw.location, describeLocation(job.parsed.location), 'cell-loc')}
     ${valueCell(job.raw.deadline, describeDeadline(job.parsed.deadline), 'cell-ddl')}
@@ -159,13 +164,16 @@ function render() {
     (state.showDisliked || !isDisliked(state.feedback[job.id])) &&
     (!onlyNew || isNewJob(job, lastVisit)));
   const browse = scoped.filter(({ job }) => matchesCatalogFilters(effectiveJob(job, state.feedback[job.id]), state.filters));
-  const count = status => scoped.filter(x => x.result.status === status).length;
+  // 제외 탭은 직무·지역·검색어 조건(전체 탭과 같은 범위) 안에서 경력·마감 같은 지원 조건 때문에 빠진 공고만 센다.
+  // 전체 수집 공고 기준으로 세면 "전체 510 · 제외 2007"처럼 제외가 전체보다 많아 보였다.
+  const excluded = browse.filter(x => x.result.status === 'exclude');
+  const count = status => status === 'exclude' ? excluded.length : scoped.filter(x => x.result.status === status).length;
   const match = count('match');
   const soon = scoped.filter(x => x.result.status === 'match' && daysLeft(x.job) !== null && daysLeft(x.job) <= 7).length;
   const rate = parseRate();
 
   $('#edition').textContent = live
-    ? `${koreanDate(today)} · 수집 공고 ${jobs.length}건 · ${data.sources.map(sourceLabel).join(' · ')}`
+    ? `${koreanDate(today)} · 수집 공고 ${data.jobs.length}건 · ${data.sources.map(sourceLabel).join(' · ')}`
     : `${koreanDate(today)} · 샘플 공고 ${jobs.length}건 (가상 데이터)`;
   $('#feed-title').textContent = view === 'saved' ? `스크랩한 공고 ${scoped.length}건` : tab === 'all' ? `공고 ${browse.length}건` : `공고 ${scoped.length}건 중, 지금 지원할 ${match}건`;
   $('#feed-subtitle').textContent = view === 'saved'
@@ -195,7 +203,7 @@ function render() {
   renderFeedbackTools();
   renderDashboard();
 
-  const visible = sortJobs(tab === 'all' ? browse : scoped.filter(x => x.result.status === tab), state.sort,
+  const visible = sortJobs(tab === 'all' ? browse : tab === 'exclude' ? excluded : scoped.filter(x => x.result.status === tab), state.sort,
     ({ job, result }) => ({ days: daysLeft(job), title: job.title, experience: experienceRank(job.parsed.experience),
       location: placeName(job), status: STATUS_RANK[result.status] }));
   renderSortBar();
@@ -203,13 +211,26 @@ function render() {
     ? visible.map(x => row(x.job, x.result)).join('')
     : `<tr class="empty"><td colspan="6">${view === 'saved' ? '이 탭에 해당하는 스크랩 공고가 없어요.' : '이 탭에 해당하는 공고가 없어요. 필터를 바꾸거나 위 사이트에서 같은 조건으로 찾아보세요.'}</td></tr>`;
   visibleIds = visible.map(x => x.job.id);
+  renderFiltersSummary(source);
+  $('#feed-view').setAttribute('aria-busy', 'false');
   syncPane();
   renderSiteLinks();
-  $('#footnote').textContent = `* 원문 표기는 kr-job-parser로 해석합니다. 해석하지 못한 항목은 버리지 않고 확인 필요로 남깁니다. 해석률은 ${live ? '수집한' : '샘플'} ${jobs.length}건의 경력·근무지·마감 ${rate.total}개 항목 중 '해석 불가'가 아닌 비율이며, 정답과 맞는지(정확도)를 잰 값은 아닙니다. 다른 사이트 링크는 그 사이트의 검색 주소로 이동만 시키며, ≈ 표시는 그 사이트 분류가 더 넓어 조건이 일부 넓게 걸린다는 뜻입니다(링크에 마우스를 올리면 자세히).`;
+  $('#footnote').textContent = `* 원문 표기는 kr-job-parser로 해석합니다. 해석하지 못한 항목은 버리지 않고 확인 필요로 남깁니다. 해석률은 ${live ? '수집한' : '샘플'} ${jobs.length}건의 경력·근무지·마감 ${rate.total}개 항목 중 '해석 불가'가 아닌 비율이며, 정답과 맞는지(정확도)를 잰 값은 아닙니다.${mergedCount ? ` 여러 사이트에 함께 올라오거나 다시 올라온 같은 공고 ${mergedCount}건은 한 줄로 묶었고, 상세의 "같은 공고"에서 다른 출처를 볼 수 있습니다.` : ''} 다른 사이트 링크는 그 사이트의 검색 주소로 이동만 시키며, ≈ 표시는 그 사이트 분류가 더 넓어 조건이 일부 넓게 걸린다는 뜻입니다(링크에 마우스를 올리면 자세히).`;
   $('#colophon-note').textContent = live
     ? `출처: ${data.sources.map(source => `${sourceLabel(source)} ${kst(source.collectedAt)} 수집`).join(', ')}`
     : `샘플 기준일 ${today} · 실제 공고 아님`;
 }
+
+/** 좁은 화면의 "필터" 버튼: 지금 몇 가지 조건이 걸려 있는지 보인다(경력은 늘 하나를 고르므로 세지 않는다). */
+function renderFiltersSummary(source) {
+  const f = state.filters;
+  const active = [source !== 'all', f.family !== 'all', f.role !== 'all', f.region !== 'all', f.remote !== 'any', Boolean(f.keyword)].filter(Boolean).length;
+  $('#filters-summary').textContent = active ? `· ${active}개 적용` : '';
+}
+$('#filters-toggle').addEventListener('click', () => {
+  const open = $('#feed-view').classList.toggle('filters-open');
+  $('#filters-toggle').setAttribute('aria-expanded', String(open));
+});
 
 /** 근무지 정렬 값: 첫 근무지의 시·도와 시·군·구. 근무지 정보가 없으면 null(맨 뒤). */
 function placeName(job) {
@@ -342,11 +363,11 @@ $('#calendar-view').addEventListener('click', event => {
 function preview() {
   const form = $('#alert-form');
   const matches = notificationCandidates(jobs, readForm(form));
-  const channels = ['email', 'kakao'].filter(key => form.elements.namedItem(key).checked);
-  $('#preview-caption').textContent = channels.length ? `입력한 조건에 맞는 샘플 공고 ${matches.length}건` : `선택한 채널이 없어요. 조건에 맞는 공고는 ${matches.length}건이에요.`;
+  const kind = live ? '공고' : '샘플 공고';
+  $('#preview-caption').textContent = `지금 조건에 맞는 ${kind} ${matches.length}건이에요. 새 공고는 RSS로 받을 수 있어요.`;
   $('#alert-preview').innerHTML = matches.length
     ? matches.map(job => `<li>${matchJob(job, readForm(form)).candidate ? '<span class="tag review">확인 필요</span> ' : ''}${escape(job.title)}<small>${escape(job.company)} · ${ddayLabel(job)} · ${escape(describeLocation(job.parsed.location))}</small></li>`).join('')
-    : '<li class="muted">조건에 맞는 샘플 공고가 없어요.</li>';
+    : `<li class="muted">조건에 맞는 ${live ? '공고' : '샘플 공고'}가 없어요.</li>`;
   renderRss(readForm(form));
 }
 // ---------- RSS 피드 주소 (직무군 × 경력, 빌드 때 만든 정적 파일) ----------
@@ -407,8 +428,25 @@ function factRows(job) {
     factRow('고용 형태', job.employment),
     d ? factRow('우대', d.preferences) : factRow('모집', job.description),
     companyRow(job),
+    duplicatesRow(job),
   ];
   return rows.join('');
+}
+/** 목록: 같은 공고를 묶었으면 몇 건을 더 묶었는지 작게 보인다. */
+function alsoBadge(job) {
+  const n = job.duplicates?.length ?? 0;
+  return n ? `<span class="also-tag" title="같은 공고 ${n}건을 한 줄로 묶었어요. 상세에서 다른 출처를 볼 수 있어요.">+${n}</span>` : '';
+}
+/** 상세: 한 줄로 묶은 같은 공고의 출처·마감일과 원문 링크. */
+function duplicatesRow(job) {
+  if (!job.duplicates?.length) return '';
+  const items = job.duplicates.map(dup => {
+    const label = `${sourceTag({ id: dup.id, source: dup.source })}${dup.deadline ? ` · ${shortDate(dup.deadline)} 마감` : ''}`;
+    return dup.url
+      ? `<a href="${escape(dup.url)}" target="_blank" rel="noopener noreferrer">${escape(label)} <span aria-hidden="true">↗</span></a>`
+      : escape(label);
+  });
+  return `<div><dt>같은 공고</dt><dd>${items.join(' · ')}<small>다른 사이트에 함께 올라왔거나 다시 올라온 공고예요. 한 줄로 묶어 보여 줘요.</small></dd></div>`;
 }
 /** 회사 정보: 다른 사이트에서 회사를 검색하는 링크만 둔다. 회사 이름이 없으면 줄을 숨긴다. */
 function companyRow(job) {

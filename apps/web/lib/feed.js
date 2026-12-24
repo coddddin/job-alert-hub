@@ -2,6 +2,7 @@ import { notificationCandidates, defaults, matchJob, familiesOf, candidatesOf } 
 import { FAMILIES, familyLabel } from './taxonomy.js';
 import { normalizeJob } from './normalize-job.js';
 import { safeUrl } from './load-jobs.js';
+import { dedupeJobs } from './dedupe.js';
 
 /** 사이트 절대 주소. 빌드 인자(--site-url)나 환경변수 JOB_ALERT_SITE_URL로 바꿀 수 있다. */
 export const SITE_URL = 'https://coddddin.github.io/job-alert-hub/';
@@ -87,6 +88,7 @@ ${items.join('\n')}${items.length ? '\n' : ''}  </channel>
 export function buildFeeds(snapshot, { siteUrl = SITE_URL, now = new Date() } = {}) {
   const collected = new Date(snapshot?.collectedAt ?? NaN);
   const at = Number.isNaN(collected.getTime()) ? now : collected;
-  const jobs = (snapshot?.jobs ?? []).map(job => normalizeJob({ ...job, url: safeUrl(job.url), skills: job.tags ?? [] }, snapshot.today));
+  // 화면과 같은 규칙으로 같은 공고(다른 출처·재게시)를 한 줄로 묶어, 피드에도 두 번 올라가지 않게 한다.
+  const jobs = dedupeJobs((snapshot?.jobs ?? []).map(job => normalizeJob({ ...job, url: safeUrl(job.url), skills: job.tags ?? [] }, snapshot.today)));
   return new Map(FEEDS.map(feed => [feed.path, renderFeed(jobs, { ...feed, now: at, siteUrl })]));
 }

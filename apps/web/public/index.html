@@ -31,27 +31,29 @@
     </div>
 
     <main id="main">
-      <section id="feed-view">
+      <section id="feed-view" aria-busy="true">
         <div class="headline">
           <div>
-            <h1 id="feed-title">공고 중, 지금 지원할 공고</h1>
-            <p class="lede" id="feed-subtitle">경력·근무지·마감 표기를 해석해 조건에 맞는 공고만 남겼어요</p>
+            <h1 id="feed-title">공고를 불러오는 중이에요</h1>
+            <p class="lede" id="feed-subtitle">오늘 모은 공고의 경력·근무지·마감 표기를 해석하고 있어요.</p>
           </div>
           <dl class="stats" aria-label="요약">
-            <div><dt>맞춤</dt><dd id="match-count">0</dd></div>
-            <div class="amber"><dt>확인 필요</dt><dd id="review-count">0</dd></div>
+            <div><dt>맞춤</dt><dd id="match-count">–</dd></div>
+            <div class="amber"><dt>확인 필요</dt><dd id="review-count">–</dd></div>
             <div class="green"><dt>해석률</dt><dd id="parse-rate">-</dd></div>
-            <div class="accent"><dt>마감 임박</dt><dd id="soon-count">0</dd></div>
+            <div class="accent"><dt>마감 임박</dt><dd id="soon-count">–</dd></div>
           </dl>
         </div>
 
         <div class="toolbar">
           <div class="tabs" role="tablist" aria-label="공고 상태">
-            <button class="tab" type="button" role="tab" data-tab="all" aria-selected="false" hidden>전체 <span id="tab-all">0</span></button>
-            <button class="tab active" type="button" role="tab" data-tab="match" aria-selected="true">맞춤 <span id="tab-match">0</span></button>
-            <button class="tab" type="button" role="tab" data-tab="review" aria-selected="false">확인 필요 <span id="tab-review">0</span></button>
-            <button class="tab" type="button" role="tab" data-tab="exclude" aria-selected="false">제외 <span id="tab-exclude">0</span></button>
+            <button class="tab" type="button" role="tab" data-tab="all" aria-selected="false" hidden>전체 <span id="tab-all"></span></button>
+            <button class="tab active" type="button" role="tab" data-tab="match" aria-selected="true">맞춤 <span id="tab-match"></span></button>
+            <button class="tab" type="button" role="tab" data-tab="review" aria-selected="false">확인 필요 <span id="tab-review"></span></button>
+            <button class="tab" type="button" role="tab" data-tab="exclude" aria-selected="false" title="직무·지역은 맞지만 경력·마감 같은 지원 조건 때문에 빠진 공고">제외 <span id="tab-exclude"></span></button>
           </div>
+          <!-- 좁은 화면에서는 필터를 접어 두고 이 버튼으로 연다. 넓은 화면에서는 보이지 않는다. -->
+          <button type="button" class="filters-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filter-form">필터 <span id="filters-summary"></span></button>
           <form id="filter-form" class="filters" aria-label="목록 필터">
             <label class="chip-select" id="source-filter" hidden><span class="sr-only">공고 출처</span><select id="filter-source"><option value="all">전체 출처</option></select></label>
             <label class="chip-select"><span class="sr-only">직무군</span><select name="family" id="filter-family"></select></label>
@@ -109,7 +111,7 @@
               <th scope="col" class="c-status" aria-sort="none"><button type="button" class="th-sort" data-sort="status" data-label="판정">판정</button></th>
             </tr>
           </thead>
-          <tbody id="job-list"></tbody>
+          <tbody id="job-list"><tr class="empty"><td colspan="6">공고를 불러오는 중이에요…</td></tr></tbody>
         </table>
         <aside id="preview-pane" class="preview-pane" aria-label="공고 미리보기" hidden>
           <div class="pane-bar"><span class="eyebrow">미리보기</span><button type="button" id="close-pane" class="pane-close" aria-label="미리보기 닫기"><span aria-hidden="true">×</span></button></div>
@@ -162,11 +164,14 @@
               <p class="muted small">RSS 앱이나 Feedly 같은 서비스에 아래 주소를 등록하면, 새 공고가 올라올 때 알림으로 받아요. 직무·경력만 반영하고(지역·검색어 제외) 최근 7일 새 공고만 담겨요.</p>
               <ul id="rss-list" class="rss-list"></ul>
             </div>
-            <label>알림 빈도<select name="frequency"><option value="hourly">1시간 묶음</option><option value="daily">하루 요약</option></select></label>
-            <label class="check"><input type="checkbox" name="email"> 이메일 <small>준비 중 · 아직 발송되지 않아요</small></label>
-            <label class="check"><input type="checkbox" name="kakao"> 카카오톡 <small>준비 중 · 아직 발송되지 않아요</small></label>
+            <fieldset class="coming-soon" disabled>
+              <legend>이메일·카카오톡 <small>준비 중이에요. 지금은 위 RSS로만 받을 수 있어요.</small></legend>
+              <label>알림 빈도<select name="frequency"><option value="hourly">1시간 묶음</option><option value="daily">하루 요약</option></select></label>
+              <label class="check"><input type="checkbox" name="email"> 이메일</label>
+              <label class="check"><input type="checkbox" name="kakao"> 카카오톡</label>
+            </fieldset>
             <button class="button primary" type="submit">알림 설정 저장</button>
-            <p class="muted small">이 브라우저에만 저장됩니다. 자동 발송은 시작되지 않습니다.</p>
+            <p class="muted small">조건은 이 브라우저에만 저장돼요. 이메일·카카오톡 발송은 아직 하지 않아요.</p>
           </form>
           <aside class="panel note">
             <h2>알림 미리보기</h2>
