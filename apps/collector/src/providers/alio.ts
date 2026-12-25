@@ -10,7 +10,8 @@ const ENDPOINT = 'https://apis.data.go.kr/1051000/recruitment/list';
 const PAGE_SIZE = 100;
 /** 전체 수가 비정상적으로 커도 무한히 요청하지 않도록 막는 상한. */
 const MAX_PAGES = 20;
-const TIMEOUT_MS = 20_000;
+const TIMEOUT_MS = 30_000;
+const MAX_ATTEMPTS = 3;
 /** 잡알리오 공고 상세. 공고문 첨부와 접수 방법이 모두 여기에 있다. */
 const DETAIL_URL = 'https://job.alio.go.kr/recruitview.do?idx=';
 
@@ -167,7 +168,21 @@ async function fetchPage(fetch: FetchLike, key: string, pageNo: number): Promise
     pageNo: String(pageNo),
   }).toString();
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const response = await (async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      } catch (error) {
+        // Fetch rejects on transport failures; API and JSON errors are handled below.
+        const transient = error instanceof TypeError ||
+          (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError'));
+        if (!transient || attempt >= MAX_ATTEMPTS) throw error;
+        // Never log the request URL: it contains the service key.
+        console.warn(`[alio] page ${pageNo}: network failure, retry ${attempt}/${MAX_ATTEMPTS - 1}`);
+        await new Promise<void>((resolve) => setTimeout(resolve, 1000 * 2 ** (attempt - 1)));
+      }
+    }
+  })();
   let body: unknown;
   try {
     body = await response.json();
